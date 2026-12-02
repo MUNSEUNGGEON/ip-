@@ -20,6 +20,16 @@ await Check("CIDR normalization and host boundaries", () =>
     Assert(!subnet.IsHost("192.168.10.0") && !subnet.IsHost("192.168.10.255") && !subnet.Contains("192.168.11.1"));
     return Task.CompletedTask;
 });
+foreach (int prefix in new[] { 20, 24, 29, 30 })
+    await Check($"Both-end order covers /{prefix} exactly once", () =>
+    {
+        var subnet = Ipv4Subnet.Parse($"192.168.0.0/{prefix}");
+        var ordered = subnet.HostsFromBothEnds().ToArray();
+        Assert(ordered.Length == subnet.HostCount && ordered.Distinct().Count() == subnet.HostCount);
+        Assert(ordered.OrderBy(Ipv4Subnet.ToUInt).SequenceEqual(subnet.Hosts()));
+        Assert(ordered[0] == Ipv4Subnet.Format(subnet.Network + 1) && ordered[1] == Ipv4Subnet.Format(subnet.Broadcast - 1));
+        return Task.CompletedTask;
+    });
 foreach (var invalid in new[] { "192.168.1.0/19", "192.168.1.0/31", "192.168.1.0", "127.0.0.0/24", "224.0.0.0/24", "0.0.0.0/24", "0xc0.168.1.0/24", "192.168.999.0/24", "192.168.1/24", "010.168.1.0/24" })
     await Check($"Reject invalid range {invalid}", () => Throws<ArgumentException>(() => Task.FromResult(Ipv4Subnet.Parse(invalid))));
 await Check("Scan size is bounded", () => { Assert(Ipv4Subnet.Parse("10.0.0.0/20").HostCount == 4094); Assert(Ipv4Subnet.Parse("10.0.0.0/30").HostCount == 2); return Task.CompletedTask; });
@@ -52,6 +62,30 @@ await Check("Legacy profiles default to replacement, addition mode survives seri
 
 var selected = new AdapterInfo("test", 4, "Ethernet", "Test", true, true, new[] { new AdapterAddress("192.168.10.20", 24) }, "192.168.10.1", new[] { "192.168.10.1" }, "00-11-22-33-44-55");
 var range = Ipv4Subnet.Parse("192.168.0.0/29");
+await Check("Coordinator uses both ends without duplicate probes", async () =>
+{
+    var adapter = selected with { Addresses = new[] { new AdapterAddress("192.168.0.20", 24) } };
+    var fake = new FakeNetwork(adapter);
+    var settings = new ScanOptions(1, 350, false);
+    await new ScanCoordinator(fake).ScanAsync(adapter, range, false, false, null, null, default, settings);
+    Assert(fake.ProbeOrder.SequenceEqual(new[] { "192.168.0.1", "192.168.0.6", "192.168.0.2", "192.168.0.5", "192.168.0.3", "192.168.0.4" }));
+    Assert(fake.ReceivedOptions.Count == 6 && fake.ReceivedOptions.All(o => o == settings));
+});
+await Check("Requested concurrency is respected and probes overlap", async () =>
+{
+    var adapter = selected with { Addresses = new[] { new AdapterAddress("192.168.0.20", 24) } };
+    var fake = new FakeNetwork(adapter) { DelayMs = 20 };
+    await new ScanCoordinator(fake).ScanAsync(adapter, Ipv4Subnet.Parse("192.168.0.0/27"), false, false, null, null, default, new ScanOptions(4));
+    Assert(fake.MaxActive is >= 2 and <= 4);
+    Assert(fake.Probed.Count == 29 && fake.Probed.Distinct().Count() == 29);
+});
+foreach (var invalid in new[] { new ScanOptions(0), new ScanOptions(129), new ScanOptions(32, 99), new ScanOptions(32, 3001) })
+    await Check($"Invalid search options rejected before IP addition: {invalid}", async () =>
+    {
+        var fake = new FakeNetwork(selected);
+        await Throws<ArgumentException>(() => new ScanCoordinator(fake).ScanAsync(selected, range, true, false, null, null, default, invalid));
+        Assert(fake.AddCalls == 0 && fake.Probed.Count == 0);
+    });
 await Check("Existing subnet: no temporary address; no-response and local IP omitted", async () =>
 {
     var fake = new FakeNetwork(selected);
@@ -142,14 +176,27 @@ sealed class FakeNetwork(AdapterInfo adapter) : IScanNetwork
     public string? Found;
     public bool FailProbe;
     public Action? AfterAdd, OnProbe;
+    public int DelayMs, Active, MaxActive;
+    public System.Collections.Concurrent.ConcurrentQueue<string> ProbeOrder = new();
+    public System.Collections.Concurrent.ConcurrentBag<ScanOptions> ReceivedOptions = new();
     public System.Collections.Concurrent.ConcurrentBag<string> Probed = new(), Sources = new();
     public Task<AdapterInfo> RefreshAsync(string id, CancellationToken token) => Task.FromResult(adapter);
     public Task<ITemporaryAddress> AddTemporaryAsync(AdapterInfo info, Ipv4Subnet subnet, IProgress<ScanProgress>? progress, CancellationToken token)
     { AddCalls++; AfterAdd?.Invoke(); return Task.FromResult<ITemporaryAddress>(Lease); }
-    public Task<DeviceResult?> ProbeAsync(string source, string target, bool resolve, CancellationToken token)
+    public async Task<DeviceResult?> ProbeAsync(string source, string target, bool resolve, ScanOptions options, CancellationToken token)
     {
+        ProbeOrder.Enqueue(target); ReceivedOptions.Add(options);
         Probed.Add(target); Sources.Add(source); OnProbe?.Invoke(); token.ThrowIfCancellationRequested();
         if (FailProbe) throw new InvalidOperationException("probe failed");
-        return Task.FromResult<DeviceResult?>(target == Found ? new(target,"test","00-11-22-33-44-55",1,"ICMP 응답") : null);
+        int active = Interlocked.Increment(ref Active);
+        int previous;
+        do { previous = Volatile.Read(ref MaxActive); if (previous >= active) break; }
+        while (Interlocked.CompareExchange(ref MaxActive, active, previous) != previous);
+        try
+        {
+            if (DelayMs > 0) await Task.Delay(DelayMs, token);
+            return target == Found ? new(target,"test","00-11-22-33-44-55",1,"ICMP 응답") : null;
+        }
+        finally { Interlocked.Decrement(ref Active); }
     }
 }

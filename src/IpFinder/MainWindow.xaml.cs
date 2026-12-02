@@ -69,6 +69,10 @@ public partial class MainWindow : Window
         FilterBox.Text = "192.168.0.31";
         if (CollectionViewSource.GetDefaultView(devices).Cast<object>().Count() != 1) throw new InvalidOperationException("결과 필터 검증 실패");
         FilterBox.Clear();
+        if (ReadScanOptions() != new ScanOptions()) throw new InvalidOperationException("기본 검색 설정 검증 실패");
+        ConcurrencyCombo.SelectedIndex = 2; TimeoutCombo.SelectedIndex = 0; ArpCheck.IsChecked = false;
+        if (ReadScanOptions() != new ScanOptions(64, 350, false)) throw new InvalidOperationException("검색 속도 설정 검증 실패");
+        ConcurrencyCombo.SelectedIndex = 1; TimeoutCombo.SelectedIndex = 1; ArpCheck.IsChecked = true;
         DhcpRadio.IsChecked = true;
         if (StaticFields.IsEnabled) throw new InvalidOperationException("DHCP 입력 모드 검증 실패");
         StaticRadio.IsChecked = true;
@@ -139,17 +143,18 @@ public partial class MainWindow : Window
             if (network.HasPendingCleanup) throw new InvalidOperationException("남은 임시 IP를 먼저 정리하세요.");
             SubnetBox.Text = subnet.ToString();
             bool autoAdd = AutoAddCheck.IsChecked == true, resolve = ResolveCheck.IsChecked == true;
+            var options = ReadScanOptions();
             devices.Clear(); FilterBox.Clear(); ScanProgressBar.Value = 0;
             scanCancellation = new();
             SetBusy(true, true);
-            Log($"검색 시작 · {adapter.Name} · {subnet} · 자동 추가 {(autoAdd ? "켬" : "끔")}");
+            Log($"양끝 병렬 검색 시작 · {adapter.Name} · {subnet} · 동시 {options.MaxConcurrency}개 · ICMP {options.TimeoutMs}ms · ARP {(options.IncludeArp ? "켬" : "끔")} · 자동 추가 {(autoAdd ? "켬" : "끔")}");
             var progress = new Progress<ScanProgress>(p =>
             {
                 ScanProgressBar.Value = p.Total == 0 ? 0 : p.Completed * 100.0 / p.Total;
                 ScanState.Text = p.Message;
             });
             var resultProgress = new Progress<DeviceResult>(d => devices.Add(d));
-            var summary = await new ScanCoordinator(network).ScanAsync(adapter, subnet, autoAdd, resolve, resultProgress, progress, scanCancellation.Token);
+            var summary = await new ScanCoordinator(network).ScanAsync(adapter, subnet, autoAdd, resolve, resultProgress, progress, scanCancellation.Token, options);
             // Flush queued Progress callbacks before the final status is shown.
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
             string cleanup = summary.TemporaryAddress is null ? "기존 IP 사용" : $"임시 IP {summary.TemporaryAddress} 삭제 완료";
@@ -174,6 +179,7 @@ public partial class MainWindow : Window
         AdapterCombo.IsEnabled = !value; RefreshButton.IsEnabled = !value;
         SettingsForm.IsEnabled = !value; SubnetBox.IsEnabled = !value;
         AutoAddCheck.IsEnabled = !value; ResolveCheck.IsEnabled = !value;
+        ConcurrencyCombo.IsEnabled = !value; TimeoutCombo.IsEnabled = !value; ArpCheck.IsEnabled = !value;
         ProfilesNav.IsEnabled = !value; LogsNav.IsEnabled = !value;
         ScanButton.Content = value && searching ? "검색 중지" : "검색 시작";
         ScanButton.IsEnabled = !value || searching;
@@ -184,6 +190,9 @@ public partial class MainWindow : Window
     {
         if (ResultsGrid?.ItemsSource is not null) CollectionViewSource.GetDefaultView(devices).Refresh();
     }
+    private ScanOptions ReadScanOptions() => new(
+        int.Parse(((ComboBoxItem)ConcurrencyCombo.SelectedItem).Content.ToString()!),
+        int.Parse(((ComboBoxItem)TimeoutCombo.SelectedItem).Tag.ToString()!), ArpCheck.IsChecked == true);
     private void Refresh_Click(object sender, RoutedEventArgs e) { if (App.Demo) return; RefreshAdapters(); }
     private void Mode_Changed(object sender, RoutedEventArgs e)
     {

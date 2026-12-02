@@ -17,6 +17,16 @@ public sealed record Ipv4Subnet(uint Network, int Prefix)
         for (uint address = Network + 1; address < Broadcast; address++) yield return Format(address);
     }
 
+    public IEnumerable<string> HostsFromBothEnds()
+    {
+        uint low = Network + 1, high = Broadcast - 1;
+        while (low <= high)
+        {
+            yield return Format(low++);
+            if (low <= high) yield return Format(high--);
+        }
+    }
+
     public static Ipv4Subnet Parse(string text)
     {
         var parts = text.Trim().Split('/');
@@ -86,6 +96,14 @@ public sealed record DeviceResult(string Address, string HostName, string Mac, l
 }
 
 public sealed record ScanProgress(int Completed, int Total, string Message);
+public sealed record ScanOptions(int MaxConcurrency = 32, int TimeoutMs = 700, bool IncludeArp = true)
+{
+    public void Validate()
+    {
+        if (MaxConcurrency is < 1 or > 128) throw new ArgumentException("동시 검색 수는 1 ~ 128이어야 합니다.");
+        if (TimeoutMs is < 100 or > 3000) throw new ArgumentException("ICMP 대기 시간은 100 ~ 3,000ms여야 합니다.");
+    }
+}
 public sealed record ScanSummary(int Completed, int Found, bool Cancelled, string? TemporaryAddress);
 public sealed record NetworkProfile(string Name, bool Dhcp, string Address, string Mask, string Gateway, string Dns1, string Dns2, bool AddIp = false);
 

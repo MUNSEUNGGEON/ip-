@@ -9,14 +9,16 @@ public interface IScanNetwork
 {
     Task<AdapterInfo> RefreshAsync(string adapterId, CancellationToken cancellationToken);
     Task<ITemporaryAddress> AddTemporaryAsync(AdapterInfo adapter, Ipv4Subnet subnet, IProgress<ScanProgress>? progress, CancellationToken cancellationToken);
-    Task<DeviceResult?> ProbeAsync(string source, string destination, bool resolveNames, CancellationToken cancellationToken);
+    Task<DeviceResult?> ProbeAsync(string source, string destination, bool resolveNames, ScanOptions options, CancellationToken cancellationToken);
 }
 
 public sealed class ScanCoordinator(IScanNetwork network)
 {
     public async Task<ScanSummary> ScanAsync(AdapterInfo selected, Ipv4Subnet subnet, bool autoAdd, bool resolveNames,
-        IProgress<DeviceResult>? results, IProgress<ScanProgress>? progress, CancellationToken cancellationToken)
+        IProgress<DeviceResult>? results, IProgress<ScanProgress>? progress, CancellationToken cancellationToken, ScanOptions? options = null)
     {
+        options ??= new ScanOptions();
+        options.Validate();
         var adapter = await network.RefreshAsync(selected.Id, cancellationToken);
         if (!adapter.IsUp) throw new InvalidOperationException("선택한 어댑터가 연결되어 있지 않습니다. 케이블 또는 Wi-Fi 연결을 확인하세요.");
         string? source = adapter.Addresses.FirstOrDefault(a => a.Covers(subnet))?.Address;
@@ -33,15 +35,15 @@ public sealed class ScanCoordinator(IScanNetwork network)
                 source = temporary.Address;
             }
             cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report(new(0, subnet.HostCount, $"{source}에서 검색 중 · 응답 장비만 표시"));
+            progress?.Report(new(0, subnet.HostCount, $"{source}에서 양끝 병렬 검색 · 동시 {options.MaxConcurrency}개 · ICMP {options.TimeoutMs}ms"));
             var excluded = adapter.Addresses.Select(a => a.Address).ToHashSet();
             // The temporary source belongs to this PC and must not appear as a discovered device.
             excluded.Add(source);
-            await Parallel.ForEachAsync(subnet.Hosts(), new ParallelOptions { MaxDegreeOfParallelism = 32, CancellationToken = cancellationToken }, async (ip, token) =>
+            await Parallel.ForEachAsync(subnet.HostsFromBothEnds(), new ParallelOptions { MaxDegreeOfParallelism = options.MaxConcurrency, CancellationToken = cancellationToken }, async (ip, token) =>
             {
                 if (!excluded.Contains(ip))
                 {
-                    var device = await network.ProbeAsync(source, ip, resolveNames, token);
+                    var device = await network.ProbeAsync(source, ip, resolveNames, options, token);
                     if (device is not null)
                     {
                         Interlocked.Increment(ref found);

@@ -85,13 +85,13 @@ public sealed class WindowsNetwork : IScanNetwork
         throw new InvalidOperationException("임시 주소 후보에서 충돌이 발생했습니다. 검색 대역의 사용 가능한 주소를 확인하세요.");
     }
 
-    public async Task<DeviceResult?> ProbeAsync(string source, string destination, bool resolveNames, CancellationToken cancellationToken)
+    public async Task<DeviceResult?> ProbeAsync(string source, string destination, bool resolveNames, ScanOptions options, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var result = await Task.Run(() =>
         {
-            long? latency = NativeNetwork.Echo(source, destination);
-            string? mac = NativeNetwork.Arp(source, destination);
+            long? latency = NativeNetwork.Echo(source, destination, options.TimeoutMs);
+            string? mac = options.IncludeArp ? NativeNetwork.Arp(source, destination) : null;
             return (latency, mac);
         }, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();

@@ -48,6 +48,13 @@
               </Grid>
               <CheckBox x:Name="AutoAddCheck" IsChecked="True" Content="없는 대역은 임시 IP 자동 추가 · 검색 후 삭제" Margin="0,12,0,5"/>
               <StackPanel Orientation="Horizontal"><CheckBox x:Name="ResolveCheck" Content="호스트명 조회"/><TextBlock Text="내 PC 주소는 결과에서 제외" Foreground="{StaticResource Muted}" FontSize="10" VerticalAlignment="Center"/></StackPanel>
+              <WrapPanel Margin="0,5,0,4" VerticalAlignment="Center">
+                <TextBlock Text="동시 검색" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,7,0" FontSize="11"/>
+                <ComboBox x:Name="ConcurrencyCombo" SelectedIndex="1" MinWidth="64" MinHeight="30" Padding="6,4" Margin="0,0,14,0"><ComboBoxItem Content="16"/><ComboBoxItem Content="32"/><ComboBoxItem Content="64"/><ComboBoxItem Content="128"/></ComboBox>
+                <TextBlock Text="ICMP 대기" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,7,0" FontSize="11"/>
+                <ComboBox x:Name="TimeoutCombo" SelectedIndex="1" MinWidth="82" MinHeight="30" Padding="6,4" Margin="0,0,14,0" ToolTip="대기 시간이 짧으면 느린 장비를 놓칠 수 있습니다. ARP 대기 시간은 Windows가 관리합니다."><ComboBoxItem Content="350 ms" Tag="350"/><ComboBoxItem Content="700 ms" Tag="700"/><ComboBoxItem Content="1500 ms" Tag="1500"/></ComboBox>
+                <CheckBox x:Name="ArpCheck" Content="ARP / MAC 확인" IsChecked="True" ToolTip="끄면 ICMP 응답만 확인해 더 빨리 완료될 수 있지만 Ping을 차단한 장비와 MAC 주소는 확인하지 않습니다."/>
+              </WrapPanel>
               <TextBlock x:Name="ScanState" Text="대역을 입력하고 검색을 시작하세요. /20 ~ /30 지원" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,7,0,8" TextWrapping="Wrap"/>
               <ProgressBar x:Name="ScanProgressBar" Height="3" Maximum="100" Background="#EDF3FF" Foreground="{StaticResource Accent}" BorderThickness="0"/>
             </StackPanel>
@@ -104,6 +111,6 @@
         <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><TextBlock Text="이번 실행의 작업 기록" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,20"/><TextBox x:Name="LogBox" Grid.Row="1" IsReadOnly="True" FontFamily="Consolas, Malgun Gothic" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#F8FAFD"/></Grid>
       </Border>
     </Grid>
-    <Border Grid.Row="1" Grid.ColumnSpan="2" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="16,7"><Grid><TextBlock x:Name="StatusText" Text="● 준비됨" FontSize="10" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,0,300,0"/><TextBlock x:Name="FooterText" Text="IP Finder 1.1  /  IPv4 LAN 유틸리티" FontSize="10" Foreground="{StaticResource Muted}" HorizontalAlignment="Right"/></Grid></Border>
+    <Border Grid.Row="1" Grid.ColumnSpan="2" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="16,7"><Grid><TextBlock x:Name="StatusText" Text="● 준비됨" FontSize="10" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,0,300,0"/><TextBlock x:Name="FooterText" Text="IP Finder 1.2  /  IPv4 LAN 유틸리티" FontSize="10" Foreground="{StaticResource Muted}" HorizontalAlignment="Right"/></Grid></Border>
   </Grid>
 </Window>
