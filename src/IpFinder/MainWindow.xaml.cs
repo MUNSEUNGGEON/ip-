@@ -1,0 +1,336 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
+using IpFinder.Core;
+using IpFinder.Services;
+using Microsoft.Win32;
+
+namespace IpFinder;
+
+public partial class MainWindow : Window
+{
+    private readonly WindowsNetwork network = new();
+    private readonly ObservableCollection<DeviceResult> devices = [];
+    private readonly ObservableCollection<NetworkProfile> profiles = [];
+    private CancellationTokenSource? scanCancellation;
+    private bool busy, closeRequested, allowClose;
+    private AdapterInfo? SelectedAdapter => AdapterCombo.SelectedItem as AdapterInfo;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        ResultsGrid.ItemsSource = devices;
+        ProfilesList.ItemsSource = profiles;
+        var view = CollectionViewSource.GetDefaultView(devices);
+        view.SortDescriptions.Add(new(nameof(DeviceResult.SortAddress), ListSortDirection.Ascending));
+        view.Filter = row => row is DeviceResult d && (string.IsNullOrWhiteSpace(FilterBox.Text) ||
+            $"{d.Address} {d.HostName} {d.Mac} {d.Method}".Contains(FilterBox.Text, StringComparison.OrdinalIgnoreCase));
+        devices.CollectionChanged += (_, _) => { EmptyState.Visibility = devices.Count == 0 ? Visibility.Visible : Visibility.Collapsed; ResultCountLabel.Text = $"응답 {devices.Count}개"; };
+        if (App.Demo) LoadDemo();
+        else
+        {
+            RefreshAdapters();
+            try { foreach (var profile in SettingsService.LoadProfiles()) profiles.Add(profile); }
+            catch (Exception ex) { Log("프로필 파일을 읽지 못했습니다: " + ex.Message); }
+        }
+        bool admin = WindowsNetwork.IsAdministrator;
+        ElevateButton.Visibility = admin || App.Demo ? Visibility.Collapsed : Visibility.Visible;
+        PrivilegeLabel.Text = App.Demo ? "화면 미리보기 · 예시 데이터" : admin ? "관리자 권한으로 실행 중" : "일반 권한 · 같은 대역 검색 가능";
+        if (App.Demo) FooterText.Text = "미리보기 · 모든 주소와 장비는 예시입니다";
+        Log(App.Demo ? "화면 미리보기 모드 — 실제 네트워크 작업 없음" : "프로그램 시작. 자동 추가 IP는 검색 종료 시 삭제합니다.");
+    }
+
+    private void LoadDemo()
+    {
+        AdapterCombo.ItemsSource = new[] { new AdapterInfo("demo", 4, "Ethernet", "Intel Ethernet Controller · 유선 네트워크", true, false,
+            new[] { new AdapterAddress("192.168.10.20", 24) }, "192.168.10.1", new[] { "192.168.10.1" }, "12-34-56-78-9A-BC") };
+        AdapterCombo.SelectedIndex = 0;
+        SubnetBox.Text = "192.168.0.0/24";
+        devices.Add(new("192.168.0.1", "Gateway", "00-1A-2B-3C-4D-01", 1, "ICMP 응답"));
+        devices.Add(new("192.168.0.31", "TEST-DEVICE-01", "00-1A-2B-3C-4D-31", 2, "ICMP 응답"));
+        devices.Add(new("192.168.0.32", "TEST-DEVICE-02", "00-1A-2B-3C-4D-32", 3, "ICMP 응답"));
+        devices.Add(new("192.168.0.45", "—", "00-1A-2B-3C-4D-45", null, "ARP 확인"));
+        ScanState.Text = "검색 완료 · 응답 4개 · 임시 IP 192.168.0.254 삭제 완료";
+        ScanProgressBar.Value = 100;
+        LastScanLabel.Text = "최근 검색 14:32";
+        profiles.Add(new("사무실", false, "192.168.10.20", "255.255.255.0", "192.168.10.1", "192.168.10.1", ""));
+        profiles.Add(new("자동 DHCP", true, "", "", "", "", ""));
+    }
+
+    internal void CheckDemoUi()
+    {
+        if (!App.Demo) return;
+        FilterBox.Text = "192.168.0.31";
+        if (CollectionViewSource.GetDefaultView(devices).Cast<object>().Count() != 1) throw new InvalidOperationException("결과 필터 검증 실패");
+        FilterBox.Clear();
+        DhcpRadio.IsChecked = true;
+        if (StaticFields.IsEnabled) throw new InvalidOperationException("DHCP 입력 모드 검증 실패");
+        StaticRadio.IsChecked = true;
+        if (!StaticFields.IsEnabled) throw new InvalidOperationException("고정 IP 입력 모드 검증 실패");
+        ShowView("profiles");
+        if (ProfilesView.Visibility != Visibility.Visible || SearchView.Visibility != Visibility.Collapsed) throw new InvalidOperationException("프로필 화면 검증 실패");
+        ShowView("logs");
+        if (LogsView.Visibility != Visibility.Visible) throw new InvalidOperationException("기록 화면 검증 실패");
+        ShowView("search");
+        UpdateLayout();
+    }
+
+    private void RefreshAdapters()
+    {
+        string? id = SelectedAdapter?.Id;
+        try
+        {
+            var adapters = WindowsNetwork.GetAdapters();
+            AdapterCombo.ItemsSource = adapters;
+            AdapterCombo.SelectedItem = adapters.FirstOrDefault(a => a.Id == id) ?? adapters.FirstOrDefault();
+            if (adapters.Count == 0) StatusText.Text = "IPv4 네트워크 어댑터를 찾지 못했습니다.";
+        }
+        catch (Exception ex) { ShowError(ex); }
+    }
+
+    private void Adapter_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (SelectedAdapter is not { } adapter || IpBox is null) return;
+        SidebarAdapter.Text = "● " + adapter.Name;
+        SidebarAddress.Text = adapter.AddressSummary;
+        AdapterDescription.Text = adapter.Description;
+        ConnectionLabel.Text = adapter.IsUp ? "● 연결됨" : "○ 연결 안 됨";
+        ConnectionLabel.Foreground = (Brush)new BrushConverter().ConvertFromString(adapter.IsUp ? "#208257" : "#758198")!;
+        AddressLabel.Text = adapter.AddressSummary + (adapter.Dhcp ? "  ·  DHCP" : "  ·  고정 IP");
+        var address = adapter.Addresses.FirstOrDefault(a => a.Preferred) ?? adapter.Addresses.FirstOrDefault();
+        IpBox.Text = address?.Address ?? "";
+        MaskBox.Text = address?.Mask ?? "255.255.255.0";
+        GatewayBox.Text = adapter.Gateway;
+        Dns1Box.Text = adapter.Dns.FirstOrDefault() ?? "";
+        Dns2Box.Text = adapter.Dns.Skip(1).FirstOrDefault() ?? "";
+        DhcpRadio.IsChecked = adapter.Dhcp;
+        StaticRadio.IsChecked = !adapter.Dhcp;
+        if (address is not null && address.Prefix is >= 20 and <= 30)
+            SubnetBox.Text = Ipv4Subnet.Parse($"{address.Address}/{address.Prefix}").ToString();
+    }
+
+    private async void Scan_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy) { scanCancellation?.Cancel(); ScanButton.IsEnabled = false; ScanState.Text = "중지 요청 · 진행 중인 응답 대기 및 임시 IP 정리 중…"; return; }
+        if (App.Demo) { DemoMessage(); return; }
+        try
+        {
+            var adapter = SelectedAdapter ?? throw new InvalidOperationException("검색할 네트워크 어댑터를 먼저 선택하세요.");
+            var subnet = Ipv4Subnet.Parse(SubnetBox.Text);
+            if (network.HasPendingCleanup) throw new InvalidOperationException("남은 임시 IP를 먼저 정리하세요.");
+            SubnetBox.Text = subnet.ToString();
+            bool autoAdd = AutoAddCheck.IsChecked == true, resolve = ResolveCheck.IsChecked == true;
+            devices.Clear(); FilterBox.Clear(); ScanProgressBar.Value = 0;
+            scanCancellation = new();
+            SetBusy(true, true);
+            Log($"검색 시작 · {adapter.Name} · {subnet} · 자동 추가 {(autoAdd ? "켬" : "끔")}");
+            var progress = new Progress<ScanProgress>(p =>
+            {
+                ScanProgressBar.Value = p.Total == 0 ? 0 : p.Completed * 100.0 / p.Total;
+                ScanState.Text = p.Message;
+            });
+            var resultProgress = new Progress<DeviceResult>(d => devices.Add(d));
+            var summary = await new ScanCoordinator(network).ScanAsync(adapter, subnet, autoAdd, resolve, resultProgress, progress, scanCancellation.Token);
+            // Flush queued Progress callbacks before the final status is shown.
+            await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+            string cleanup = summary.TemporaryAddress is null ? "기존 IP 사용" : $"임시 IP {summary.TemporaryAddress} 삭제 완료";
+            ScanState.Text = $"{(summary.Cancelled ? "검색 중지" : "검색 완료")} · 응답 {summary.Found}개 · {cleanup}";
+            Log(ScanState.Text);
+            LastScanLabel.Text = $"최근 검색 {DateTime.Now:HH:mm}";
+            StatusText.Text = "● " + ScanState.Text;
+        }
+        catch (Exception ex) { ScanState.Text = "검색을 완료하지 못했습니다. 작업 기록을 확인하세요."; ShowError(ex); }
+        finally
+        {
+            scanCancellation?.Dispose(); scanCancellation = null;
+            SetBusy(false);
+            CleanupButton.Visibility = network.HasPendingCleanup ? Visibility.Visible : Visibility.Collapsed;
+            if (closeRequested) FinishClose();
+        }
+    }
+
+    private void SetBusy(bool value, bool searching = false)
+    {
+        busy = value;
+        AdapterCombo.IsEnabled = !value; RefreshButton.IsEnabled = !value;
+        SettingsForm.IsEnabled = !value; SubnetBox.IsEnabled = !value;
+        AutoAddCheck.IsEnabled = !value; ResolveCheck.IsEnabled = !value;
+        ProfilesNav.IsEnabled = !value; LogsNav.IsEnabled = !value;
+        ScanButton.Content = value && searching ? "검색 중지" : "검색 시작";
+        ScanButton.IsEnabled = !value || searching;
+        ExportButton.IsEnabled = !value; ElevateButton.IsEnabled = !value; CleanupButton.IsEnabled = !value;
+    }
+
+    private void Filter_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (ResultsGrid?.ItemsSource is not null) CollectionViewSource.GetDefaultView(devices).Refresh();
+    }
+    private void Refresh_Click(object sender, RoutedEventArgs e) { if (App.Demo) return; RefreshAdapters(); }
+    private void Mode_Changed(object sender, RoutedEventArgs e)
+    {
+        if (StaticFields is null) return;
+        bool dhcp = DhcpRadio.IsChecked == true;
+        StaticFields.IsEnabled = !dhcp;
+        SettingsNote.Text = dhcp ? "IP와 DNS를 모두 자동 할당으로 변경합니다. DHCP 서버가 없는 환경에서는 주소를 받지 못할 수 있습니다." : "선택한 내 PC 어댑터에 적용합니다.\n적용 시 관리자 권한이 필요합니다.";
+    }
+
+    private NetworkProfile ReadProfile(string name = "") => new(name, DhcpRadio.IsChecked == true,
+        IpBox.Text.Trim(), MaskBox.Text.Trim(), GatewayBox.Text.Trim(), Dns1Box.Text.Trim(), Dns2Box.Text.Trim());
+
+    private async void Apply_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.Demo) { DemoMessage(); return; }
+        try
+        {
+            var adapter = SelectedAdapter ?? throw new InvalidOperationException("어댑터를 먼저 선택하세요.");
+            var profile = ReadProfile();
+            ProfileValidation.Validate(profile);
+            if (network.HasPendingCleanup) throw new InvalidOperationException("임시 IP를 먼저 정리하세요.");
+            if (!WindowsNetwork.IsAdministrator) throw new InvalidOperationException("왼쪽 아래 ‘관리자 권한으로 실행’을 눌러 다시 실행하세요.");
+            string details = profile.Dhcp ? "IP 및 DNS 자동 할당(DHCP)" : $"IP: {profile.Address}\n마스크: {profile.Mask}\n게이트웨이: {(profile.Gateway.Length == 0 ? "없음" : profile.Gateway)}\nDNS: {(profile.Dns1.Length == 0 ? "자동" : profile.Dns1 + " " + profile.Dns2)}";
+            if (MessageBox.Show(this, $"{adapter.Name}의 IPv4 설정을 다음과 같이 변경합니다.\n\n{details}\n\n기존 고정 IP와 게이트웨이를 교체하며 연결이 잠시 끊길 수 있습니다.", "네트워크 설정 적용", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+            SetBusy(true);
+            StatusText.Text = "네트워크 설정 적용 중…";
+            Log($"설정 적용 시작 · {adapter.Name} · {(profile.Dhcp ? "DHCP" : profile.Address)}");
+            await SettingsService.ApplyAsync(adapter, profile);
+            RefreshAdapters();
+            StatusText.Text = profile.Dhcp ? "● DHCP와 DNS 자동 설정 완료 · 주소 할당에는 시간이 걸릴 수 있습니다." : "● 고정 IP 설정 적용 및 확인 완료";
+            Log(StatusText.Text);
+        }
+        catch (Exception ex) { ShowError(ex); }
+        finally { SetBusy(false); if (closeRequested) FinishClose(); }
+    }
+
+    private void SaveProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.Demo) { DemoMessage(); return; }
+        try
+        {
+            var profile = ReadProfile(); ProfileValidation.Validate(profile);
+            string? name = PromptName(); if (name is null) return;
+            var existing = profiles.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null && MessageBox.Show(this, "같은 이름의 프로필을 덮어쓸까요?", "프로필 저장", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            var updated = profiles.Where(p => p != existing).Append(profile with { Name = name }).ToList();
+            SettingsService.SaveProfiles(updated);
+            profiles.Clear(); foreach (var item in updated) profiles.Add(item);
+            Log($"프로필 저장 · {name}"); StatusText.Text = $"● ‘{name}’ 프로필 저장 완료";
+        }
+        catch (Exception ex) { ShowError(ex); }
+    }
+
+    private string? PromptName()
+    {
+        var input = new TextBox { Margin = new(0,12,0,18), MaxLength = 60 };
+        var button = new Button { Content = "저장", IsDefault = true, HorizontalAlignment = HorizontalAlignment.Right, Width = 90 };
+        var panel = new StackPanel { Margin = new(22) };
+        panel.Children.Add(new TextBlock { Text = "프로필 이름 (예: 사무실, 장비 시험실)" }); panel.Children.Add(input); panel.Children.Add(button);
+        var dialog = new Window { Owner = this, Title = "프로필 저장", Width = 400, Height = 210, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel, FontFamily = FontFamily };
+        button.Click += (_, _) => { if (!string.IsNullOrWhiteSpace(input.Text)) dialog.DialogResult = true; };
+        dialog.Loaded += (_, _) => input.Focus();
+        return dialog.ShowDialog() == true ? input.Text.Trim() : null;
+    }
+
+    private void LoadProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProfilesList.SelectedItem is not NetworkProfile p) return;
+        IpBox.Text = p.Address; MaskBox.Text = p.Mask; GatewayBox.Text = p.Gateway; Dns1Box.Text = p.Dns1; Dns2Box.Text = p.Dns2;
+        DhcpRadio.IsChecked = p.Dhcp; StaticRadio.IsChecked = !p.Dhcp;
+        ShowView("search"); StatusText.Text = $"● ‘{p.Name}’ 불러옴 · 아직 어댑터에 적용하지 않았습니다.";
+    }
+
+    private void DeleteProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.Demo) { DemoMessage(); return; }
+        if (ProfilesList.SelectedItem is not NetworkProfile p) return;
+        if (MessageBox.Show(this, $"‘{p.Name}’ 프로필을 삭제할까요?", "프로필 삭제", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        try { SettingsService.SaveProfiles(profiles.Where(item => item != p)); profiles.Remove(p); Log($"프로필 삭제 · {p.Name}"); }
+        catch (Exception ex) { ShowError(ex); }
+    }
+
+    private void Export_Click(object sender, RoutedEventArgs e)
+    {
+        if (devices.Count == 0) { StatusText.Text = "저장할 검색 결과가 없습니다."; return; }
+        var dialog = new SaveFileDialog { Filter = "CSV 파일 (*.csv)|*.csv", FileName = $"IP검색_{DateTime.Now:yyyyMMdd_HHmmss}.csv" };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            static string Csv(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
+            // Prefix spreadsheet formula characters in network-provided host names.
+            static string Safe(string value) => value.Length > 0 && "=+-@\t\r\n".Contains(value[0]) ? "'" + value : value;
+            var lines = new List<string> { "IP 주소,호스트명,MAC 주소,지연,확인 방식" };
+            foreach (var d in devices.OrderBy(d => d.SortAddress)) lines.Add(string.Join(",", new[] { d.Address, d.HostName, d.Mac, d.LatencyText, d.Method }.Select(v => Csv(Safe(v)))));
+            File.WriteAllLines(dialog.FileName, lines, new UTF8Encoding(true)); Log($"CSV 저장 · {dialog.FileName}");
+        }
+        catch (Exception ex) { ShowError(ex); }
+    }
+
+    private async void Cleanup_Click(object sender, RoutedEventArgs e)
+    {
+        try { SetBusy(true); await network.CleanupAsync(); StatusText.Text = "● 임시 IP 삭제 완료"; Log(StatusText.Text); }
+        catch (Exception ex) { ShowError(ex); }
+        finally { SetBusy(false); CleanupButton.Visibility = network.HasPendingCleanup ? Visibility.Visible : Visibility.Collapsed; if (closeRequested) FinishClose(); }
+    }
+
+    private void Elevate_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string path = Environment.ProcessPath ?? throw new InvalidOperationException("실행 파일 경로를 찾을 수 없습니다.");
+            if (Path.GetFileNameWithoutExtension(path).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("게시된 IpFinder.exe를 관리자 권한으로 실행하세요.");
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "runas" });
+            allowClose = true; Close();
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { StatusText.Text = "관리자 권한 실행을 취소했습니다."; }
+        catch (Exception ex) { ShowError(ex); }
+    }
+
+    private void SearchNav_Click(object sender, RoutedEventArgs e) => ShowView("search");
+    private void ProfilesNav_Click(object sender, RoutedEventArgs e) => ShowView("profiles");
+    private void LogsNav_Click(object sender, RoutedEventArgs e) => ShowView("logs");
+    private void ShowView(string view)
+    {
+        SearchView.Visibility = view == "search" ? Visibility.Visible : Visibility.Collapsed;
+        ProfilesView.Visibility = view == "profiles" ? Visibility.Visible : Visibility.Collapsed;
+        LogsView.Visibility = view == "logs" ? Visibility.Visible : Visibility.Collapsed;
+        PageTitle.Text = view == "profiles" ? "설정 프로필" : view == "logs" ? "작업 기록" : "IP 검색 및 변경";
+        foreach (var (button, key) in new[] { (SearchNav, "search"), (ProfilesNav, "profiles"), (LogsNav, "logs") })
+        {
+            button.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(key == view ? "#EDF3FF" : "#FFFFFF"));
+            button.Foreground = (Brush)FindResource(key == view ? "Accent" : "Ink");
+        }
+    }
+
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        if (allowClose) return;
+        if (busy)
+        {
+            e.Cancel = true; closeRequested = true; scanCancellation?.Cancel();
+            StatusText.Text = "진행 중인 작업과 임시 IP 정리가 끝나면 종료합니다…";
+        }
+        else if (network.HasPendingCleanup)
+        {
+            e.Cancel = true; closeRequested = true; Cleanup_Click(this, new RoutedEventArgs());
+        }
+    }
+
+    private void FinishClose()
+    {
+        closeRequested = false;
+        if (network.HasPendingCleanup)
+        {
+            StatusText.Text = "임시 IP가 남아 있어 종료를 보류했습니다. ‘임시 IP 정리’를 다시 실행하세요.";
+            return;
+        }
+        allowClose = true; Close();
+    }
+    private void Log(string text) { LogBox.AppendText($"{DateTime.Now:HH:mm:ss}  {text}\n"); LogBox.ScrollToEnd(); }
+    private void ShowError(Exception ex) { Log("오류 · " + ex.Message); StatusText.Text = "● " + ex.Message.Split('\n')[0]; MessageBox.Show(this, ex.Message, "작업 확인", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    private void DemoMessage() => MessageBox.Show(this, "미리보기 모드에서는 실제 네트워크를 변경하거나 검색하지 않습니다. 프로그램을 일반 실행해 사용하세요.", "화면 미리보기");
+}

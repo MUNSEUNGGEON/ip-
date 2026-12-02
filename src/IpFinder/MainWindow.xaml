@@ -1,0 +1,106 @@
+<Window x:Class="IpFinder.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="IP Finder — IP 검색 및 변경" Width="1440" Height="940" MinWidth="1150" MinHeight="780" Background="#F3F6FB"
+        FontFamily="Malgun Gothic" FontSize="12" Foreground="{StaticResource Ink}" WindowStartupLocation="CenterScreen" Closing="Window_Closing">
+  <Grid Background="#F3F6FB">
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="30"/></Grid.RowDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="196"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <Grid Margin="16,26,16,14">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel><TextBlock FontSize="25" FontWeight="Bold"><Run Text="IP"/><Run Text=" Finder" Foreground="{StaticResource Accent}"/></TextBlock><TextBlock Text="네트워크를 빠르고 명확하게" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,8,0,28"/></StackPanel>
+        <StackPanel Grid.Row="1">
+          <Button x:Name="SearchNav" Style="{StaticResource Nav}" Content="▦   검색 및 변경" Click="SearchNav_Click" Background="#EDF3FF" Foreground="{StaticResource Accent}"/>
+          <Button x:Name="ProfilesNav" Style="{StaticResource Nav}" Content="▤   설정 프로필" Click="ProfilesNav_Click"/>
+          <Button x:Name="LogsNav" Style="{StaticResource Nav}" Content="◷   작업 기록" Click="LogsNav_Click"/>
+          <TextBlock Text="선택한 어댑터" Style="{StaticResource Label}" Margin="12,30,0,12"/>
+          <TextBlock x:Name="SidebarAdapter" Text="—" Margin="12,0" TextWrapping="Wrap"/>
+          <TextBlock x:Name="SidebarAddress" Foreground="{StaticResource Muted}" FontSize="10" Margin="12,8,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+        <StackPanel Grid.Row="3">
+          <Border Background="#F3F6FB" CornerRadius="8" Padding="12" Margin="0,0,0,12"><TextBlock Text="없는 대역도 임시 IP로 검색하고, 검색 후 자동 삭제합니다." Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" LineHeight="19"/></Border>
+          <Button x:Name="ElevateButton" Content="관리자 권한으로 실행" Click="Elevate_Click" FontSize="11" Padding="7,10"/>
+          <TextBlock x:Name="PrivilegeLabel" Text="일반 권한 · 조회 및 검색 가능" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,8,0,0" TextAlignment="Center"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Grid Grid.Column="1" Margin="28,25,28,20">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <Grid Margin="0,0,0,22">
+        <StackPanel><TextBlock Text="NETWORK WORKSPACE" FontSize="10" Foreground="{StaticResource Accent}" FontWeight="Bold"/><TextBlock x:Name="PageTitle" Text="IP 검색 및 변경" FontSize="27" FontWeight="Bold" Margin="0,8,0,6"/><TextBlock x:Name="PageSubtitle" Text="응답 장비만 확인하고, 내 PC 네트워크 설정을 간편하게 변경하세요." Foreground="{StaticResource Muted}"/></StackPanel>
+        <Button x:Name="RefreshButton" Content="↻  새로 고침" HorizontalAlignment="Right" VerticalAlignment="Center" Click="Refresh_Click"/>
+      </Grid>
+      <Border Grid.Row="1" Style="{StaticResource Card}" Padding="18" Margin="0,0,0,20">
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="45"/><ColumnDefinition Width="330"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Border Background="#EDF3FF" CornerRadius="8" Width="36" Height="40" HorizontalAlignment="Left"><TextBlock Text="▣" Foreground="{StaticResource Accent}" FontSize="23" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+          <StackPanel Grid.Column="1"><ComboBox x:Name="AdapterCombo" DisplayMemberPath="Display" SelectionChanged="Adapter_Changed"/><TextBlock x:Name="AdapterDescription" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,7,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
+          <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" MaxWidth="600"><TextBlock x:Name="ConnectionLabel" Text="어댑터 확인 중" Foreground="#208257" HorizontalAlignment="Right" FontWeight="SemiBold"/><TextBlock x:Name="AddressLabel" Text="—" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap" TextAlignment="Right"/></StackPanel>
+        </Grid>
+      </Border>
+      <Grid x:Name="SearchView" Grid.Row="2">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="338"/></Grid.ColumnDefinitions>
+        <Border Style="{StaticResource Card}">
+          <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="20,18"><DockPanel><TextBlock Text="네트워크 검색" FontSize="16" FontWeight="SemiBold"/><TextBlock x:Name="LastScanLabel" Text="IPv4 · 같은 LAN" Foreground="{StaticResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/></DockPanel></Border>
+            <StackPanel Grid.Row="1" Margin="18,16,18,8">
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBox x:Name="SubnetBox" Text="192.168.0.0/24" ToolTip="검색 대역을 CIDR 형식으로 입력하세요. 예: 192.168.0.0/24" FontFamily="Consolas" FontSize="14"/>
+                <Button x:Name="ScanButton" Grid.Column="2" Content="검색 시작" Style="{StaticResource Primary}" Click="Scan_Click" MinWidth="90"/>
+              </Grid>
+              <CheckBox x:Name="AutoAddCheck" IsChecked="True" Content="없는 대역은 임시 IP 자동 추가 · 검색 후 삭제" Margin="0,12,0,5"/>
+              <StackPanel Orientation="Horizontal"><CheckBox x:Name="ResolveCheck" Content="호스트명 조회"/><TextBlock Text="내 PC 주소는 결과에서 제외" Foreground="{StaticResource Muted}" FontSize="10" VerticalAlignment="Center"/></StackPanel>
+              <TextBlock x:Name="ScanState" Text="대역을 입력하고 검색을 시작하세요. /20 ~ /30 지원" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,7,0,8" TextWrapping="Wrap"/>
+              <ProgressBar x:Name="ScanProgressBar" Height="3" Maximum="100" Background="#EDF3FF" Foreground="{StaticResource Accent}" BorderThickness="0"/>
+            </StackPanel>
+            <Grid Grid.Row="2" Margin="18,6,18,14"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox x:Name="FilterBox" TextChanged="Filter_Changed" ToolTip="IP, 호스트명, MAC으로 결과 필터" FontSize="11" Padding="9,7"/>
+              <Button x:Name="ExportButton" Grid.Column="2" Content="CSV 저장" Click="Export_Click" FontSize="11" Padding="12,7" MinHeight="32"/>
+            </Grid>
+            <Grid Grid.Row="3">
+              <DataGrid x:Name="ResultsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False" HeadersVisibility="Column" GridLinesVisibility="None" BorderThickness="0" SelectionMode="Single" EnableRowVirtualization="True" Background="White" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="IP 주소" Binding="{Binding Address}" Width="132" SortMemberPath="SortAddress"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="FontFamily" Value="Consolas"/><Setter Property="FontSize" Value="13"/></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                  <DataGridTextColumn Header="호스트명" Binding="{Binding HostName}" Width="*" MinWidth="100"/>
+                  <DataGridTextColumn Header="MAC 주소" Binding="{Binding Mac}" Width="145"/>
+                  <DataGridTextColumn Header="지연" Binding="{Binding LatencyText}" Width="70"/>
+                  <DataGridTextColumn Header="확인 방식" Binding="{Binding Method}" Width="100"/>
+                </DataGrid.Columns>
+              </DataGrid>
+              <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"><TextBlock Text="⌕" FontSize="42" Foreground="#C7D4EA" HorizontalAlignment="Center"/><TextBlock Text="응답한 장비가 여기에 표시됩니다" Foreground="{StaticResource Muted}" Margin="0,12,0,5"/><TextBlock Text="응답 없음은 장비 없음을 의미하지 않습니다" Foreground="{StaticResource Muted}" FontSize="10" HorizontalAlignment="Center"/></StackPanel>
+            </Grid>
+            <Border Grid.Row="4" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="18,13"><Grid><TextBlock x:Name="ResultCountLabel" Text="응답 0개" Foreground="{StaticResource Muted}" FontSize="11"/><Button x:Name="CleanupButton" Content="임시 IP 정리" HorizontalAlignment="Right" Click="Cleanup_Click" Padding="8,4" MinHeight="24" FontSize="10" Visibility="Collapsed"/></Grid></Border>
+          </Grid>
+        </Border>
+        <Border Grid.Column="2" Style="{StaticResource Card}">
+          <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <Border Padding="20,18" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1"><TextBlock Text="내 PC IP 설정" FontSize="16" FontWeight="SemiBold"/></Border>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="SettingsForm" Margin="20,18,20,20">
+              <Border Background="#F3F6FB" CornerRadius="7" Padding="10"><StackPanel Orientation="Horizontal"><RadioButton x:Name="StaticRadio" GroupName="Mode" Content="고정 IP" IsChecked="True" Margin="4,4,30,4" Checked="Mode_Changed"/><RadioButton x:Name="DhcpRadio" GroupName="Mode" Content="자동 DHCP" Margin="0,4" Checked="Mode_Changed"/></StackPanel></Border>
+              <StackPanel x:Name="StaticFields">
+                <TextBlock Text="IP 주소" Style="{StaticResource Label}"/><TextBox x:Name="IpBox" FontFamily="Consolas"/>
+                <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <StackPanel><TextBlock Text="서브넷 마스크" Style="{StaticResource Label}"/><TextBox x:Name="MaskBox" FontFamily="Consolas"/></StackPanel>
+                  <StackPanel Grid.Column="2"><TextBlock Text="게이트웨이 · 선택" Style="{StaticResource Label}"/><TextBox x:Name="GatewayBox" FontFamily="Consolas"/></StackPanel>
+                </Grid>
+                <TextBlock Text="기본 DNS · 선택" Style="{StaticResource Label}"/><TextBox x:Name="Dns1Box" FontFamily="Consolas"/>
+                <TextBlock Text="보조 DNS · 선택" Style="{StaticResource Label}"/><TextBox x:Name="Dns2Box" FontFamily="Consolas"/>
+              </StackPanel>
+              <Border Background="#F3F6FB" CornerRadius="6" Padding="12" Margin="0,18,0,16"><TextBlock x:Name="SettingsNote" Text="선택한 내 PC 어댑터에 적용합니다.&#10;적용 시 관리자 권한이 필요합니다." Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" LineHeight="19"/></Border>
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Button Content="프로필 저장" Click="SaveProfile_Click" FontSize="11" Padding="8,10"/><Button x:Name="ApplyButton" Grid.Column="2" Content="설정 적용" Style="{StaticResource Primary}" Click="Apply_Click" FontSize="11" Padding="8,10"/></Grid>
+            </StackPanel></ScrollViewer>
+          </Grid>
+        </Border>
+      </Grid>
+      <Border x:Name="ProfilesView" Grid.Row="2" Style="{StaticResource Card}" Padding="24" Visibility="Collapsed">
+        <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <StackPanel><TextBlock Text="저장한 네트워크 환경" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="프로필을 선택해 입력창에 불러온 뒤, ‘설정 적용’을 누르세요." Foreground="{StaticResource Muted}" Margin="0,10,0,20"/></StackPanel>
+          <ListBox x:Name="ProfilesList" Grid.Row="1" BorderBrush="{StaticResource Line}"><ListBox.ItemTemplate><DataTemplate><StackPanel Margin="12"><TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="{Binding Address}" Foreground="{StaticResource Muted}" Margin="0,8,0,0"/><TextBlock Text="{Binding Mask}" Foreground="{StaticResource Muted}" Margin="0,4,0,0"/></StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox>
+          <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0"><Button Content="선택 프로필 삭제" Click="DeleteProfile_Click" Margin="0,0,10,0"/><Button Content="입력창에 불러오기" Style="{StaticResource Primary}" Click="LoadProfile_Click"/></StackPanel>
+        </Grid>
+      </Border>
+      <Border x:Name="LogsView" Grid.Row="2" Style="{StaticResource Card}" Padding="24" Visibility="Collapsed">
+        <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><TextBlock Text="이번 실행의 작업 기록" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,20"/><TextBox x:Name="LogBox" Grid.Row="1" IsReadOnly="True" FontFamily="Consolas, Malgun Gothic" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#F8FAFD"/></Grid>
+      </Border>
+    </Grid>
+    <Border Grid.Row="1" Grid.ColumnSpan="2" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="16,7"><Grid><TextBlock x:Name="StatusText" Text="● 준비됨" FontSize="10" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,0,300,0"/><TextBlock x:Name="FooterText" Text="IP Finder 1.0  /  IPv4 LAN 유틸리티" FontSize="10" Foreground="{StaticResource Muted}" HorizontalAlignment="Right"/></Grid></Border>
+  </Grid>
+</Window>

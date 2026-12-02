@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/IpFinder.Core/IpFinder.Core.csproj" />
+    <Project Path="src/IpFinder/IpFinder.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/IpFinder.Tests/IpFinder.Tests.csproj" />
+  </Folder>
+</Solution>

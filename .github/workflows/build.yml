@@ -1,0 +1,33 @@
+name: Build and verify
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.301
+      - name: Build, verify and publish
+        shell: pwsh
+        run: ./scripts/build.ps1 -SelfContained
+      - name: Verify WPF demo UI
+        shell: pwsh
+        run: |
+          $preview = Join-Path $pwd 'artifacts/app-preview.png'
+          $process = Start-Process ./artifacts/publish/win-x64/IpFinder.exe -ArgumentList @('--demo','--capture',('"' + $preview + '"')) -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0 -or -not (Test-Path $preview)) { throw 'UI preview failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IpFinder-win-x64
+          path: artifacts/publish/win-x64/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IpFinder-preview
+          path: artifacts/app-preview.png

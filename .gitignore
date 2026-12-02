@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+.dotnet/
+.nuget/
+design-mockups/.edge-profile-*/
+design-mockups/render_*.log
+artifacts/
+.vs/
