@@ -42,6 +42,7 @@ public partial class App : Application
                 {
                     window.UpdateLayout();
                     window.CheckDemoUi();
+                    if (e.Args.Contains("--demo-add")) window.ShowAdditionPreview();
                     var root = (FrameworkElement)window.Content;
                     var bitmap = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
                     bitmap.Render(root);

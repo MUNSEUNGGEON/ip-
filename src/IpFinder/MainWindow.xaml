@@ -74,15 +74,18 @@
           <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <Border Padding="20,18" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1"><TextBlock Text="내 PC IP 설정" FontSize="16" FontWeight="SemiBold"/></Border>
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="SettingsForm" Margin="20,18,20,20">
+              <ComboBox x:Name="OperationCombo" SelectedIndex="0" SelectionChanged="Operation_Changed" Margin="0,0,0,12"><ComboBoxItem Content="기존 IP 변경"/><ComboBoxItem Content="IP 추가 (기존 IP 유지)"/></ComboBox>
               <Border Background="#F3F6FB" CornerRadius="7" Padding="10"><StackPanel Orientation="Horizontal"><RadioButton x:Name="StaticRadio" GroupName="Mode" Content="고정 IP" IsChecked="True" Margin="4,4,30,4" Checked="Mode_Changed"/><RadioButton x:Name="DhcpRadio" GroupName="Mode" Content="자동 DHCP" Margin="0,4" Checked="Mode_Changed"/></StackPanel></Border>
               <StackPanel x:Name="StaticFields">
                 <TextBlock Text="IP 주소" Style="{StaticResource Label}"/><TextBox x:Name="IpBox" FontFamily="Consolas"/>
                 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <StackPanel><TextBlock Text="서브넷 마스크" Style="{StaticResource Label}"/><TextBox x:Name="MaskBox" FontFamily="Consolas"/></StackPanel>
-                  <StackPanel Grid.Column="2"><TextBlock Text="게이트웨이 · 선택" Style="{StaticResource Label}"/><TextBox x:Name="GatewayBox" FontFamily="Consolas"/></StackPanel>
+                  <StackPanel x:Name="GatewayFields" Grid.Column="2"><TextBlock Text="게이트웨이 · 선택" Style="{StaticResource Label}"/><TextBox x:Name="GatewayBox" FontFamily="Consolas"/></StackPanel>
                 </Grid>
+                <StackPanel x:Name="DnsFields">
                 <TextBlock Text="기본 DNS · 선택" Style="{StaticResource Label}"/><TextBox x:Name="Dns1Box" FontFamily="Consolas"/>
                 <TextBlock Text="보조 DNS · 선택" Style="{StaticResource Label}"/><TextBox x:Name="Dns2Box" FontFamily="Consolas"/>
+                </StackPanel>
               </StackPanel>
               <Border Background="#F3F6FB" CornerRadius="6" Padding="12" Margin="0,18,0,16"><TextBlock x:Name="SettingsNote" Text="선택한 내 PC 어댑터에 적용합니다.&#10;적용 시 관리자 권한이 필요합니다." Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" LineHeight="19"/></Border>
               <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Button Content="프로필 저장" Click="SaveProfile_Click" FontSize="11" Padding="8,10"/><Button x:Name="ApplyButton" Grid.Column="2" Content="설정 적용" Style="{StaticResource Primary}" Click="Apply_Click" FontSize="11" Padding="8,10"/></Grid>
@@ -101,6 +104,6 @@
         <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><TextBlock Text="이번 실행의 작업 기록" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,20"/><TextBox x:Name="LogBox" Grid.Row="1" IsReadOnly="True" FontFamily="Consolas, Malgun Gothic" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="#F8FAFD"/></Grid>
       </Border>
     </Grid>
-    <Border Grid.Row="1" Grid.ColumnSpan="2" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="16,7"><Grid><TextBlock x:Name="StatusText" Text="● 준비됨" FontSize="10" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,0,300,0"/><TextBlock x:Name="FooterText" Text="IP Finder 1.0  /  IPv4 LAN 유틸리티" FontSize="10" Foreground="{StaticResource Muted}" HorizontalAlignment="Right"/></Grid></Border>
+    <Border Grid.Row="1" Grid.ColumnSpan="2" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="16,7"><Grid><TextBlock x:Name="StatusText" Text="● 준비됨" FontSize="10" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,0,300,0"/><TextBlock x:Name="FooterText" Text="IP Finder 1.1  /  IPv4 LAN 유틸리티" FontSize="10" Foreground="{StaticResource Muted}" HorizontalAlignment="Right"/></Grid></Border>
   </Grid>
 </Window>

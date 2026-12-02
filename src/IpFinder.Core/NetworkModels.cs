@@ -87,12 +87,13 @@ public sealed record DeviceResult(string Address, string HostName, string Mac, l
 
 public sealed record ScanProgress(int Completed, int Total, string Message);
 public sealed record ScanSummary(int Completed, int Found, bool Cancelled, string? TemporaryAddress);
-public sealed record NetworkProfile(string Name, bool Dhcp, string Address, string Mask, string Gateway, string Dns1, string Dns2);
+public sealed record NetworkProfile(string Name, bool Dhcp, string Address, string Mask, string Gateway, string Dns1, string Dns2, bool AddIp = false);
 
 public static class ProfileValidation
 {
     public static void Validate(NetworkProfile profile)
     {
+        if (profile.AddIp) profile = profile with { Dhcp = false, Gateway = "", Dns1 = "", Dns2 = "" };
         if (profile.Dhcp) return;
         uint address = Ipv4Subnet.ToUInt(profile.Address);
         Ipv4Subnet.ValidateUnicast(address);

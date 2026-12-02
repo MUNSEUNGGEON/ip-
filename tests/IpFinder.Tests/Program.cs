@@ -32,6 +32,23 @@ await Check("Static profile validates gateway and DNS", () =>
 await Check("Off-subnet gateway rejected", () => Throws<ArgumentException>(() => { ProfileValidation.Validate(new("", false, "192.168.1.20", "255.255.255.0", "192.168.2.1", "", "")); return Task.CompletedTask; }));
 await Check("Broadcast static address rejected", () => Throws<ArgumentException>(() => { ProfileValidation.Validate(new("", false, "192.168.1.255", "255.255.255.0", "", "", "")); return Task.CompletedTask; }));
 await Check("Secondary DNS without primary rejected", () => Throws<ArgumentException>(() => { ProfileValidation.Validate(new("", false, "192.168.1.20", "255.255.255.0", "", "", "1.1.1.1")); return Task.CompletedTask; }));
+await Check("IP addition only validates IP and mask", () =>
+{
+    ProfileValidation.Validate(new("add", false, "192.168.2.20", "255.255.255.0", "invalid", "invalid", "invalid", true));
+    return Task.CompletedTask;
+});
+await Check("IP addition cannot bypass validation through DHCP flag", () => Throws<ArgumentException>(() =>
+{
+    ProfileValidation.Validate(new("add", true, "invalid", "255.255.255.0", "", "", "", true)); return Task.CompletedTask;
+}));
+await Check("Legacy profiles default to replacement, addition mode survives serialization", () =>
+{
+    var legacy = System.Text.Json.JsonSerializer.Deserialize<NetworkProfile>("{\"Name\":\"old\",\"Dhcp\":true}");
+    Assert(legacy is not null && !legacy.AddIp);
+    var profile = new NetworkProfile("add", false, "192.168.2.20", "255.255.255.0", "", "", "", true);
+    Assert(System.Text.Json.JsonSerializer.Deserialize<NetworkProfile>(System.Text.Json.JsonSerializer.Serialize(profile)) == profile);
+    return Task.CompletedTask;
+});
 
 var selected = new AdapterInfo("test", 4, "Ethernet", "Test", true, true, new[] { new AdapterAddress("192.168.10.20", 24) }, "192.168.10.1", new[] { "192.168.10.1" }, "00-11-22-33-44-55");
 var range = Ipv4Subnet.Parse("192.168.0.0/29");

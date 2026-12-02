@@ -42,7 +42,15 @@ public static class SettingsService
             throw new InvalidOperationException("이 어댑터는 중복 주소 검사(DAD)가 꺼져 있습니다. 주소 충돌을 방지하기 위해 임시 IP를 자동 추가하지 않습니다.");
     }
 
-    public static async Task ApplyAsync(AdapterInfo adapter, NetworkProfile profile)
+    public static Task ApplyAsync(AdapterInfo adapter, NetworkProfile profile) => ExecuteAsync(adapter, profile, ApplyScript);
+
+    public static Task AddAsync(AdapterInfo adapter, NetworkProfile profile)
+    {
+        // Adding an address never applies gateway/DNS values from the replacement form.
+        return ExecuteAsync(adapter, profile with { Dhcp = false, Gateway = "", Dns1 = "", Dns2 = "" }, AddScript);
+    }
+
+    private static async Task ExecuteAsync(AdapterInfo adapter, NetworkProfile profile, string operationScript)
     {
         ProfileValidation.Validate(profile);
         if (!WindowsNetwork.IsAdministrator) throw new InvalidOperationException("IP 설정 변경에는 관리자 권한이 필요합니다. 왼쪽 아래에서 관리자 권한으로 다시 실행하세요.");
@@ -53,7 +61,7 @@ public static class SettingsService
             adapter.Index, adapter.Id, profile.Dhcp, Address = profile.Address.Trim(), Mask = profile.Mask.Trim(),
             Gateway = profile.Gateway.Trim(), Dns1 = profile.Dns1.Trim(), Dns2 = profile.Dns2.Trim(), DataDirectory
         })));
-        string script = "$p = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + payload + "')) | ConvertFrom-Json\n" + ApplyScript;
+        string script = "$p = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + payload + "')) | ConvertFrom-Json\n" + operationScript;
         var start = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"))
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -69,6 +77,65 @@ public static class SettingsService
         string output = await stdout, error = await stderr;
         if (process.ExitCode != 0) throw new InvalidOperationException((output + "\n" + error).Trim());
     }
+
+    private const string AddScript = """
+        $ErrorActionPreference = 'Stop'
+        [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
+        function Run-Netsh([string[]]$Arguments) {
+            $output = & "$env:SystemRoot\System32\netsh.exe" @Arguments 2>&1
+            if ($LASTEXITCODE -ne 0) { throw ($output -join "`n") }
+        }
+        $nic = Get-NetAdapter -InterfaceIndex $p.Index
+        if ($nic.InterfaceGuid.ToString().Trim('{}') -ne $p.Id.Trim('{}')) { throw '어댑터가 변경되었습니다. 새로 고침 후 다시 시도하세요.' }
+        if (Get-NetIPAddress -AddressFamily IPv4 -IPAddress $p.Address -ErrorAction SilentlyContinue) { throw '이 IP가 이미 내 PC에 설정되어 있습니다. 다른 주소를 입력하세요.' }
+        $ipif = Get-NetIPInterface -InterfaceIndex $p.Index -AddressFamily IPv4
+        if ($ipif.DadTransmits -lt 1) { throw '중복 주소 검사(DAD)가 꺼져 있어 IP 추가를 중단했습니다.' }
+        $original = @(Get-NetIPAddress -InterfaceIndex $p.Index -AddressFamily IPv4)
+        $dns = @((Get-DnsClientServerAddress -InterfaceIndex $p.Index -AddressFamily IPv4).ServerAddresses)
+        $routes = @(Get-NetRoute -InterfaceIndex $p.Index -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Select-Object NextHop,RouteMetric)
+        $backupPath = Join-Path $p.DataDirectory ('backup-add-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '.json')
+        [ordered]@{ InterfaceId=$p.Id; Dhcp=$ipif.Dhcp.ToString(); Addresses=@($original | Select-Object IPAddress,PrefixLength); Dns=$dns; Routes=$routes; AddedAddress=$p.Address } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $backupPath -Encoding UTF8
+        $attempted = $false
+        try {
+            if ($ipif.Dhcp -eq 'Enabled') {
+                Run-Netsh @('interface','ipv4','set','interface',("interface="+$p.Index),'dhcpstaticipcoexistence=enabled','store=persistent')
+            }
+            Run-Netsh @('interface','ipv4','add','address',("name="+$p.Index),("address="+$p.Address),("mask="+$p.Mask),'store=persistent')
+            $attempted = $true
+            $ready = $false
+            for ($i=0; $i -lt 40; $i++) {
+                Start-Sleep -Milliseconds 200
+                $entry = Get-NetIPAddress -InterfaceIndex $p.Index -IPAddress $p.Address -ErrorAction SilentlyContinue
+                if ($entry.AddressState -eq 'Duplicate') { throw '추가하려는 IP가 다른 장비와 중복됩니다.' }
+                if ($entry.AddressState -eq 'Preferred') { $ready=$true; break }
+            }
+            if (-not $ready) { throw '추가한 IP가 사용 가능한 상태가 되지 않았습니다.' }
+            $current = @(Get-NetIPAddress -InterfaceIndex $p.Index -AddressFamily IPv4)
+            foreach ($old in $original) {
+                if (-not ($current | Where-Object { $_.IPAddress -eq $old.IPAddress -and $_.PrefixLength -eq $old.PrefixLength })) { throw '기존 IP의 변경이 감지되었습니다.' }
+            }
+            if ((Get-NetIPInterface -InterfaceIndex $p.Index -AddressFamily IPv4).Dhcp -ne $ipif.Dhcp) { throw 'DHCP 설정의 변경이 감지되었습니다.' }
+            $currentDns = @((Get-DnsClientServerAddress -InterfaceIndex $p.Index -AddressFamily IPv4).ServerAddresses)
+            if (($dns -join ',') -ne ($currentDns -join ',')) { throw 'DNS 설정의 변경이 감지되었습니다.' }
+            $currentRoutes = @(Get-NetRoute -InterfaceIndex $p.Index -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Select-Object NextHop,RouteMetric)
+            $beforeRoutes = ($routes | Sort-Object NextHop,RouteMetric | ForEach-Object { "$($_.NextHop):$($_.RouteMetric)" }) -join ','
+            $afterRoutes = ($currentRoutes | Sort-Object NextHop,RouteMetric | ForEach-Object { "$($_.NextHop):$($_.RouteMetric)" }) -join ','
+            if ($beforeRoutes -ne $afterRoutes) { throw '기본 게이트웨이의 변경이 감지되었습니다.' }
+            Write-Output ('IP 추가 완료. 기존 IP/DHCP/게이트웨이/DNS 유지. 백업: ' + $backupPath)
+        } catch {
+            $reason = $_.Exception.Message
+            try {
+                if ($attempted) {
+                    Run-Netsh @('interface','ipv4','delete','address',("name="+$p.Index),("address="+$p.Address),'store=persistent')
+                    if (Get-NetIPAddress -InterfaceIndex $p.Index -IPAddress $p.Address -ErrorAction SilentlyContinue) { throw '추가한 IP가 아직 남아 있습니다.' }
+                } elseif (Get-NetIPAddress -InterfaceIndex $p.Index -IPAddress $p.Address -ErrorAction SilentlyContinue) {
+                    throw '명령 실패 후 동일한 IP가 발견되어 자동 삭제하지 않았습니다. 어댑터 주소를 확인하세요.'
+                }
+                Write-Output ('IP 추가 실패: ' + $reason + "`n추가 작업을 취소했습니다. 기존 IP 삭제/교체 명령은 실행하지 않았습니다.")
+            } catch { Write-Output ('IP 추가 실패: ' + $reason + "`n추가 IP 정리 확인 필요: " + $_.Exception.Message) }
+            exit 1
+        }
+        """;
 
     private const string ApplyScript = """
         $ErrorActionPreference = 'Stop'

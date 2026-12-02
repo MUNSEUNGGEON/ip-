@@ -73,11 +73,23 @@ public partial class MainWindow : Window
         if (StaticFields.IsEnabled) throw new InvalidOperationException("DHCP 입력 모드 검증 실패");
         StaticRadio.IsChecked = true;
         if (!StaticFields.IsEnabled) throw new InvalidOperationException("고정 IP 입력 모드 검증 실패");
+        OperationCombo.SelectedIndex = 1;
+        if (DhcpRadio.IsEnabled || GatewayFields.IsEnabled || DnsFields.IsEnabled || (string)ApplyButton.Content != "IP 추가") throw new InvalidOperationException("IP 추가 모드 검증 실패");
+        OperationCombo.SelectedIndex = 0;
+        if (!DhcpRadio.IsEnabled || !GatewayFields.IsEnabled || !DnsFields.IsEnabled) throw new InvalidOperationException("IP 변경 모드 복귀 검증 실패");
         ShowView("profiles");
         if (ProfilesView.Visibility != Visibility.Visible || SearchView.Visibility != Visibility.Collapsed) throw new InvalidOperationException("프로필 화면 검증 실패");
         ShowView("logs");
         if (LogsView.Visibility != Visibility.Visible) throw new InvalidOperationException("기록 화면 검증 실패");
         ShowView("search");
+        UpdateLayout();
+    }
+
+    internal void ShowAdditionPreview()
+    {
+        if (!App.Demo) return;
+        OperationCombo.SelectedIndex = 1;
+        IpBox.Text = "192.168.2.20";
         UpdateLayout();
     }
 
@@ -97,6 +109,7 @@ public partial class MainWindow : Window
     private void Adapter_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (SelectedAdapter is not { } adapter || IpBox is null) return;
+        OperationCombo.SelectedIndex = 0;
         SidebarAdapter.Text = "● " + adapter.Name;
         SidebarAddress.Text = adapter.AddressSummary;
         AdapterDescription.Text = adapter.Description;
@@ -180,8 +193,22 @@ public partial class MainWindow : Window
         SettingsNote.Text = dhcp ? "IP와 DNS를 모두 자동 할당으로 변경합니다. DHCP 서버가 없는 환경에서는 주소를 받지 못할 수 있습니다." : "선택한 내 PC 어댑터에 적용합니다.\n적용 시 관리자 권한이 필요합니다.";
     }
 
-    private NetworkProfile ReadProfile(string name = "") => new(name, DhcpRadio.IsChecked == true,
-        IpBox.Text.Trim(), MaskBox.Text.Trim(), GatewayBox.Text.Trim(), Dns1Box.Text.Trim(), Dns2Box.Text.Trim());
+    private bool AddingIp => OperationCombo.SelectedIndex == 1;
+    private void Operation_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (ApplyButton is null) return;
+        bool adding = AddingIp;
+        if (adding) StaticRadio.IsChecked = true;
+        DhcpRadio.IsEnabled = !adding;
+        GatewayFields.IsEnabled = !adding;
+        DnsFields.IsEnabled = !adding;
+        ApplyButton.Content = adding ? "IP 추가" : "설정 적용";
+        if (adding) SettingsNote.Text = "기존 IP·게이트웨이·DNS를 유지하고 IP를 추가합니다. 재부팅 후에도 유지되며 검색 후 자동 삭제하지 않습니다.";
+        else Mode_Changed(this, new RoutedEventArgs());
+    }
+
+    private NetworkProfile ReadProfile(string name = "") => new(name, !AddingIp && DhcpRadio.IsChecked == true,
+        IpBox.Text.Trim(), MaskBox.Text.Trim(), AddingIp ? "" : GatewayBox.Text.Trim(), AddingIp ? "" : Dns1Box.Text.Trim(), AddingIp ? "" : Dns2Box.Text.Trim(), AddingIp);
 
     private async void Apply_Click(object sender, RoutedEventArgs e)
     {
@@ -189,18 +216,23 @@ public partial class MainWindow : Window
         try
         {
             var adapter = SelectedAdapter ?? throw new InvalidOperationException("어댑터를 먼저 선택하세요.");
+            bool adding = AddingIp;
             var profile = ReadProfile();
+            if (adding) profile = profile with { Dhcp = false, Gateway = "", Dns1 = "", Dns2 = "" };
             ProfileValidation.Validate(profile);
             if (network.HasPendingCleanup) throw new InvalidOperationException("임시 IP를 먼저 정리하세요.");
             if (!WindowsNetwork.IsAdministrator) throw new InvalidOperationException("왼쪽 아래 ‘관리자 권한으로 실행’을 눌러 다시 실행하세요.");
-            string details = profile.Dhcp ? "IP 및 DNS 자동 할당(DHCP)" : $"IP: {profile.Address}\n마스크: {profile.Mask}\n게이트웨이: {(profile.Gateway.Length == 0 ? "없음" : profile.Gateway)}\nDNS: {(profile.Dns1.Length == 0 ? "자동" : profile.Dns1 + " " + profile.Dns2)}";
-            if (MessageBox.Show(this, $"{adapter.Name}의 IPv4 설정을 다음과 같이 변경합니다.\n\n{details}\n\n기존 고정 IP와 게이트웨이를 교체하며 연결이 잠시 끊길 수 있습니다.", "네트워크 설정 적용", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+            string details = adding ? $"추가 IP: {profile.Address}\n마스크: {profile.Mask}\n\n기존 IP·DHCP·게이트웨이·DNS는 유지합니다.\n추가한 IP는 재부팅 후에도 유지합니다." : profile.Dhcp ? "IP 및 DNS 자동 할당(DHCP)" : $"IP: {profile.Address}\n마스크: {profile.Mask}\n게이트웨이: {(profile.Gateway.Length == 0 ? "없음" : profile.Gateway)}\nDNS: {(profile.Dns1.Length == 0 ? "자동" : profile.Dns1 + " " + profile.Dns2)}";
+            string operation = adding ? "IP 추가" : "네트워크 설정 적용";
+            string notice = adding ? (adapter.Dhcp ? "DHCP와 고정 IP의 공존 옵션을 활성화합니다." : "") : "기존 고정 IP와 게이트웨이를 교체하며 연결이 잠시 끊길 수 있습니다.";
+            if (MessageBox.Show(this, $"{adapter.Name}\n\n{details}\n\n{notice}", operation, MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
             SetBusy(true);
-            StatusText.Text = "네트워크 설정 적용 중…";
-            Log($"설정 적용 시작 · {adapter.Name} · {(profile.Dhcp ? "DHCP" : profile.Address)}");
-            await SettingsService.ApplyAsync(adapter, profile);
+            StatusText.Text = operation + " 중…";
+            Log($"{operation} 시작 · {adapter.Name} · {(profile.Dhcp ? "DHCP" : profile.Address)}");
+            if (adding) await SettingsService.AddAsync(adapter, profile);
+            else await SettingsService.ApplyAsync(adapter, profile);
             RefreshAdapters();
-            StatusText.Text = profile.Dhcp ? "● DHCP와 DNS 자동 설정 완료 · 주소 할당에는 시간이 걸릴 수 있습니다." : "● 고정 IP 설정 적용 및 확인 완료";
+            StatusText.Text = adding ? $"● {profile.Address} 추가 완료 · 기존 IP 및 네트워크 설정 유지" : profile.Dhcp ? "● DHCP와 DNS 자동 설정 완료 · 주소 할당에는 시간이 걸릴 수 있습니다." : "● 고정 IP 설정 적용 및 확인 완료";
             Log(StatusText.Text);
         }
         catch (Exception ex) { ShowError(ex); }
@@ -239,8 +271,9 @@ public partial class MainWindow : Window
     private void LoadProfile_Click(object sender, RoutedEventArgs e)
     {
         if (ProfilesList.SelectedItem is not NetworkProfile p) return;
+        OperationCombo.SelectedIndex = p.AddIp ? 1 : 0;
         IpBox.Text = p.Address; MaskBox.Text = p.Mask; GatewayBox.Text = p.Gateway; Dns1Box.Text = p.Dns1; Dns2Box.Text = p.Dns2;
-        DhcpRadio.IsChecked = p.Dhcp; StaticRadio.IsChecked = !p.Dhcp;
+        DhcpRadio.IsChecked = !p.AddIp && p.Dhcp; StaticRadio.IsChecked = p.AddIp || !p.Dhcp;
         ShowView("search"); StatusText.Text = $"● ‘{p.Name}’ 불러옴 · 아직 어댑터에 적용하지 않았습니다.";
     }
 
