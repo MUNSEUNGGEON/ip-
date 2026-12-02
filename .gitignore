@@ -4,5 +4,8 @@
 .nuget/
 design-mockups/.edge-profile-*/
 design-mockups/render_*.log
+design-mockups/**/.edge-profile-*/
+design-mockups/**/render_*.log
+**/__pycache__/
 artifacts/
 .vs/
