@@ -2,6 +2,7 @@ name: Build and verify
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -23,6 +24,23 @@ jobs:
           $preview = Join-Path $pwd 'artifacts/app-preview.png'
           $process = Start-Process ./artifacts/publish/win-x64/IpFinder.exe -ArgumentList @('--demo','--capture',('"' + $preview + '"')) -Wait -PassThru -WindowStyle Hidden
           if ($process.ExitCode -ne 0 -or -not (Test-Path $preview)) { throw 'UI preview failed' }
+      - name: Build Windows Setup
+        shell: pwsh
+        run: |
+          [xml]$project = Get-Content src/IpFinder/IpFinder.csproj -Raw
+          $version = [string]$project.Project.PropertyGroup.Version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag and app version must match' }
+          ./scripts/build-installer.ps1
+      - name: Verify installation, reinstall and uninstall
+        shell: pwsh
+        run: |
+          [xml]$project = Get-Content src/IpFinder/IpFinder.csproj -Raw
+          $version = [string]$project.Project.PropertyGroup.Version
+          ./scripts/test-installer.ps1 -SetupPath "artifacts/installer/IpFinder-Setup-$version-win-x64.exe" -PublishDirectory artifacts/publish/win-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IpFinder-Setup-win-x64
+          path: artifacts/installer/
       - uses: actions/upload-artifact@v4
         with:
           name: IpFinder-win-x64
@@ -31,3 +49,22 @@ jobs:
         with:
           name: IpFinder-preview
           path: artifacts/app-preview.png
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: IpFinder-Setup-win-x64
+          path: release-assets
+      - name: Publish downloadable Setup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" release-assets/*.exe release-assets/SHA256SUMS.txt --verify-tag --title "IP Finder $RELEASE_TAG" --notes-file "docs/releases/$RELEASE_TAG.md"

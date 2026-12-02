@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         ElevateButton.Visibility = admin || App.Demo ? Visibility.Collapsed : Visibility.Visible;
         PrivilegeLabel.Text = App.Demo ? "화면 미리보기 · 예시 데이터" : admin ? "관리자 권한으로 실행 중" : "일반 권한 · 같은 대역 검색 가능";
         if (App.Demo) FooterText.Text = "미리보기 · 모든 주소와 장비는 예시입니다";
+        else FooterText.Text = $"IP Finder {typeof(App).Assembly.GetName().Version?.ToString(3)}  /  IPv4 LAN 유틸리티";
         Log(App.Demo ? "화면 미리보기 모드 — 실제 네트워크 작업 없음" : "프로그램 시작. 자동 추가 IP는 검색 종료 시 삭제합니다.");
     }
 

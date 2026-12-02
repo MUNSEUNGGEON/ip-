@@ -6,6 +6,8 @@ Windows용 IPv4 검색 및 내 PC IP 변경 프로그램입니다. C# / .NET 10 
 
 ## 실행
 
+- **[최신 Setup 다운로드](https://github.com/MUNSEUNGGEON/ip-/releases/latest)**에서 `IpFinder-Setup-버전-win-x64.exe`를 받아 실행하세요. [v1.2.1 Setup 바로 받기](https://github.com/MUNSEUNGGEON/ip-/releases/download/v1.2.1/IpFinder-Setup-1.2.1-win-x64.exe)
+- 설치는 현재 사용자 계정에 진행하며 시작 메뉴 바로가기를 만듭니다. 바탕화면 바로가기는 선택할 수 있습니다. Windows 설정 → 앱 → 설치된 앱에서 제거합니다. 제거해도 저장된 프로필은 유지합니다.
 - Windows 10/11 x64에서 사용합니다.
 - 자체 포함 게시본 `IpFinder.exe`는 .NET을 따로 설치하지 않고 실행할 수 있습니다. 소스 빌드와 프레임워크 종속 게시본에는 각각 .NET 10 SDK와 .NET 10 Desktop Runtime이 필요합니다.
 - 조회와 기존 대역 검색은 일반 권한으로 사용할 수 있습니다. 임시 IP 추가와 고정 IP/DHCP 변경은 앱 왼쪽 아래 **관리자 권한으로 실행**을 누르세요.
@@ -59,6 +61,9 @@ Windows용 IPv4 검색 및 내 PC IP 변경 프로그램입니다. C# / .NET 10 
 ```
 
 - 게시 위치: `artifacts/publish/framework-dependent` 또는 `artifacts/publish/win-x64`.
+- Setup 생성에는 Inno Setup 6이 필요합니다. 자체 포함 게시 후 `./scripts/build-installer.ps1`을 실행하면 `artifacts/installer/IpFinder-Setup-버전-win-x64.exe`와 `SHA256SUMS.txt`를 만듭니다. 다른 게시 경로는 `-PublishDirectory`로 지정합니다.
+- `scripts/test-installer.ps1 -SetupPath 설치파일경로 -PublishDirectory 게시폴더`는 작업 폴더의 시험 경로에 설치/재설치하고 예시 화면 실행 및 제거를 검사합니다. 기존 설치가 있으면 시험을 중단합니다. 실제 네트워크 설정은 바꾸지 않습니다.
+- 버전 배포 시 프로젝트 버전과 `docs/releases/v버전.md`를 갱신한 뒤 `v버전` 태그를 푸시합니다. GitHub Actions가 빌드·자동 검증·설치 시험을 마치면 Setup과 체크섬을 GitHub Releases에 게시합니다.
 - 테스트는 NuGet 테스트 프레임워크 없이 실행하는 콘솔 검증입니다. CIDR/설정값 검증, 임시 IP 생성/정리, 응답 없는 주소 제외, 취소, 검색 오류, 정리 오류, 어댑터 상태/소스 선택을 검사합니다.
 - `scripts/test-settings.ps1`은 실제 네트워크 명령을 모의 경계로 교체하여 설정 적용, DHCP 전환, DNS 실패 복원, IP 중복 복원을 검증합니다.
 - `scripts/test-add-ip.ps1`은 기존 주소 보존, DHCP 공존, 중복 주소/기존 로컬 주소 거부, DAD 비활성화, 게이트웨이 없음, 지원하지 않는 공존 옵션, 명령 실패 시 동작을 모의 검증합니다.
