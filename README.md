@@ -6,13 +6,25 @@ Windows용 IPv4 검색 및 내 PC IP 변경 프로그램입니다. C# / .NET 10 
 
 ## 실행
 
-- **[최신 Setup 다운로드](https://github.com/MUNSEUNGGEON/ip-/releases/latest)**에서 `IpFinder-Setup-버전-win-x64.exe`를 받아 실행하세요. [v1.2.1 Setup 바로 받기](https://github.com/MUNSEUNGGEON/ip-/releases/download/v1.2.1/IpFinder-Setup-1.2.1-win-x64.exe)
+- **[최신 Setup 다운로드](https://github.com/MUNSEUNGGEON/ip-/releases/latest)**에서 `IpFinder-Setup-버전-win-x64.exe`를 받아 실행하세요. [v1.3.0 Setup 바로 받기](https://github.com/MUNSEUNGGEON/ip-/releases/download/v1.3.0/IpFinder-Setup-1.3.0-win-x64.exe)
 - 설치는 현재 사용자 계정에 진행하며 시작 메뉴 바로가기를 만듭니다. 바탕화면 바로가기는 선택할 수 있습니다. Windows 설정 → 앱 → 설치된 앱에서 제거합니다. 제거해도 저장된 프로필은 유지합니다.
 - Windows 10/11 x64에서 사용합니다.
 - 자체 포함 게시본 `IpFinder.exe`는 .NET을 따로 설치하지 않고 실행할 수 있습니다. 소스 빌드와 프레임워크 종속 게시본에는 각각 .NET 10 SDK와 .NET 10 Desktop Runtime이 필요합니다.
 - 조회와 기존 대역 검색은 일반 권한으로 사용할 수 있습니다. 임시 IP 추가와 고정 IP/DHCP 변경은 앱 왼쪽 아래 **관리자 권한으로 실행**을 누르세요.
 
 ## IP 검색
+
+### 바탕화면 위젯
+
+![바탕화면 위젯 — 예시 데이터](docs/widget-preview.png)
+
+- 프로그램을 실행하면 312×190 크기의 위젯이 열립니다. 현재 IP와 연결 상태를 15초 간격으로 조회하며, 위젯 자체가 IP 검색이나 네트워크 변경을 자동 실행하지는 않습니다.
+- 위쪽 제목을 드래그해 위치를 옮기고 **검색 · IP 설정 열기**를 클릭해 작업 화면을 엽니다. 작업 화면을 닫아도 위젯은 남으며 진행 중인 검색은 계속됩니다.
+- `⋯` 메뉴에서 **항상 위에 표시**, **Windows 시작 시 자동 실행**, **위치 초기화**, **IP Finder 완전 종료**를 선택합니다. 자동 실행은 사용자가 켜야 등록됩니다.
+- 완전 종료는 기존 검색 취소 및 임시 IP 정리 흐름을 따릅니다. 정리 실패 시 작업 화면에서 다시 정리할 수 있도록 종료를 보류합니다.
+- 위치와 선택한 어댑터, 항상 위 표시 여부는 `%LOCALAPPDATA%\IpFinder\widget.json`에 저장합니다. 화면 구성이 바뀌면 가까운 모니터의 작업 영역 안으로 위치를 조정합니다.
+- 중복 실행은 같은 Windows 사용자/세션에서 기존 앱에 열기 신호를 전달합니다. 관리자 권한 전환은 기존 앱을 종료한 뒤 새 프로세스로 연결합니다.
+- `--open`으로 실행하거나 시작 메뉴의 **IP Finder 검색 및 설정**을 선택하면 작업 화면도 바로 엽니다.
 
 1. 검색할 Ethernet/Wi-Fi 어댑터를 선택합니다.
 2. 대역을 CIDR 형식으로 입력합니다. 예: `192.168.0.0/24`.
@@ -69,6 +81,8 @@ Windows용 IPv4 검색 및 내 PC IP 변경 프로그램입니다. C# / .NET 10 
 - `scripts/test-add-ip.ps1`은 기존 주소 보존, DHCP 공존, 중복 주소/기존 로컬 주소 거부, DAD 비활성화, 게이트웨이 없음, 지원하지 않는 공존 옵션, 명령 실패 시 동작을 모의 검증합니다.
 - `--demo --capture 절대경로.png`는 실제 WPF 화면을 이미지로 저장하고 종료합니다. 필터, DHCP 입력 모드, 화면 전환도 검사합니다.
 - `--diagnose 결과.json`은 어댑터 조회와 루프백 ICMP만 검사하며 설정을 변경하지 않습니다.
+- `--demo --widget --capture 절대경로.png`는 예시 위젯을 열고 작업 화면 열기/숨김/재열기/종료를 검증한 뒤 이미지를 저장합니다. 사용자 설정과 자동 실행은 변경하지 않습니다.
+- `--instance-check 결과.json`은 무작위 이름의 검증용 잠금/파이프에서 중복 실행 차단 및 열기 신호를 검증합니다. 실행 중인 일반 앱에는 연결하지 않습니다.
 - 실제 NIC에 임시 IP를 추가/삭제하는 시험과 실제 고정 IP/DHCP 전환 시험은 별도 시험망에서 확인해야 합니다. 자동 검증은 실제 NIC 변경 성공을 보장하지 않습니다.
 
 ## 구성

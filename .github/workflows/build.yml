@@ -24,6 +24,16 @@ jobs:
           $preview = Join-Path $pwd 'artifacts/app-preview.png'
           $process = Start-Process ./artifacts/publish/win-x64/IpFinder.exe -ArgumentList @('--demo','--capture',('"' + $preview + '"')) -Wait -PassThru -WindowStyle Hidden
           if ($process.ExitCode -ne 0 -or -not (Test-Path $preview)) { throw 'UI preview failed' }
+      - name: Verify desktop widget and single-instance activation
+        # Demo data and isolated IPC names; no network or startup changes.
+        shell: pwsh
+        run: |
+          $preview = Join-Path $pwd 'artifacts/widget-preview.png'
+          $process = Start-Process ./artifacts/publish/win-x64/IpFinder.exe -ArgumentList @('--demo','--widget','--capture',('"' + $preview + '"')) -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0 -or -not (Test-Path $preview)) { throw 'Desktop widget lifecycle check failed' }
+          $report = Join-Path $pwd 'artifacts/instance-check.json'
+          $process = Start-Process ./artifacts/publish/win-x64/IpFinder.exe -ArgumentList @('--instance-check',('"' + $report + '"')) -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0 -or -not (Get-Content $report -Raw | ConvertFrom-Json).Success) { throw 'Single-instance activation check failed' }
       - name: Build Windows Setup
         shell: pwsh
         run: |
@@ -48,7 +58,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: IpFinder-preview
-          path: artifacts/app-preview.png
+          path: |
+            artifacts/app-preview.png
+            artifacts/widget-preview.png
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: windows

@@ -20,6 +20,8 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<NetworkProfile> profiles = [];
     private CancellationTokenSource? scanCancellation;
     private bool busy, closeRequested, allowClose;
+    private bool applicationExitRequested;
+    internal void RequestApplicationExit() { applicationExitRequested = true; Close(); }
     private AdapterInfo? SelectedAdapter => AdapterCombo.SelectedItem as AdapterInfo;
 
     public MainWindow()
@@ -100,7 +102,7 @@ public partial class MainWindow : Window
 
     private void RefreshAdapters()
     {
-        string? id = SelectedAdapter?.Id;
+        string? id = SelectedAdapter?.Id ?? ((App)Application.Current).PreferredAdapterId;
         try
         {
             var adapters = WindowsNetwork.GetAdapters();
@@ -116,6 +118,7 @@ public partial class MainWindow : Window
         if (SelectedAdapter is not { } adapter || IpBox is null) return;
         OperationCombo.SelectedIndex = 0;
         SidebarAdapter.Text = "● " + adapter.Name;
+        if (((App)Application.Current).WidgetMode) ((App)Application.Current).SelectWidgetAdapter(adapter.Id);
         SidebarAddress.Text = adapter.AddressSummary;
         AdapterDescription.Text = adapter.Description;
         ConnectionLabel.Text = adapter.IsUp ? "● 연결됨" : "○ 연결 안 됨";
@@ -326,8 +329,9 @@ public partial class MainWindow : Window
         {
             string path = Environment.ProcessPath ?? throw new InvalidOperationException("실행 파일 경로를 찾을 수 없습니다.");
             if (Path.GetFileNameWithoutExtension(path).Equals("dotnet", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("게시된 IpFinder.exe를 관리자 권한으로 실행하세요.");
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "runas" });
-            allowClose = true; Close();
+            if (network.HasPendingCleanup) throw new InvalidOperationException("남은 임시 IP를 먼저 정리한 뒤 관리자 권한으로 실행하세요.");
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, Verb = "runas", Arguments = "--elevated --open" });
+            ((App)Application.Current).RequestExit();
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { StatusText.Text = "관리자 권한 실행을 취소했습니다."; }
         catch (Exception ex) { ShowError(ex); }
@@ -352,6 +356,10 @@ public partial class MainWindow : Window
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (allowClose) return;
+        if (((App)Application.Current).WidgetMode && !applicationExitRequested)
+        {
+            e.Cancel = true; Hide(); return;
+        }
         if (busy)
         {
             e.Cancel = true; closeRequested = true; scanCancellation?.Cancel();

@@ -20,6 +20,28 @@ await Check("CIDR normalization and host boundaries", () =>
     Assert(!subnet.IsHost("192.168.10.0") && !subnet.IsHost("192.168.10.255") && !subnet.Contains("192.168.11.1"));
     return Task.CompletedTask;
 });
+await Check("Widget defaults to bottom right without covering the taskbar", () =>
+{
+    Assert(WidgetPlacement.Fit(null, null, 312, 190, 0, 0, 1920, 1040) == (1588, 830)); return Task.CompletedTask;
+});
+await Check("Widget restores offscreen coordinates inside the current monitor", () =>
+{
+    Assert(WidgetPlacement.Fit(6000, -500, 312, 190, 0, 0, 1920, 1040) == (1608, 0)); return Task.CompletedTask;
+});
+await Check("Widget supports negative multi-monitor coordinates", () =>
+{
+    Assert(WidgetPlacement.Fit(-1800, 100, 312, 190, -1920, 0, 0, 1040) == (-1800, 100)); return Task.CompletedTask;
+});
+await Check("Widget can fit a work area smaller than its size", () =>
+{
+    Assert(WidgetPlacement.Fit(999, 999, 312, 190, 0, 0, 200, 100) == (0, 0)); return Task.CompletedTask;
+});
+await Check("Widget preferences preserve position, pin and adapter selection", () =>
+{
+    var p = new WidgetPreferences(-100, 300, false, "test-adapter");
+    Assert(System.Text.Json.JsonSerializer.Deserialize<WidgetPreferences>(System.Text.Json.JsonSerializer.Serialize(p)) == p);
+    Assert(System.Text.Json.JsonSerializer.Deserialize<WidgetPreferences>("{}")!.KeepOnTop); return Task.CompletedTask;
+});
 foreach (int prefix in new[] { 20, 24, 29, 30 })
     await Check($"Both-end order covers /{prefix} exactly once", () =>
     {
