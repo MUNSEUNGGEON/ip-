@@ -73,6 +73,11 @@ public partial class MainWindow : Window
         FilterBox.Text = "192.168.0.31";
         if (CollectionViewSource.GetDefaultView(devices).Cast<object>().Count() != 1) throw new InvalidOperationException("결과 필터 검증 실패");
         FilterBox.Clear();
+        var demoAdapters = ((IEnumerable<AdapterInfo>)AdapterCombo.ItemsSource).ToArray();
+        string requestedSubnet = SubnetBox.Text;
+        SetAdapters(demoAdapters.Select(a => a with { Description = a.Description + " · 새로 고침" }).ToArray());
+        if (SubnetBox.Text != requestedSubnet) throw new InvalidOperationException("새로 고침 후 검색 대역 보존 검증 실패");
+        SetAdapters(demoAdapters);
         FilterBox.Text = "내 PC";
         if (CollectionViewSource.GetDefaultView(devices).Cast<object>().Count() != 1) throw new InvalidOperationException("내 PC 검색 결과 구분 검증 실패");
         FilterBox.Clear();
@@ -113,11 +118,20 @@ public partial class MainWindow : Window
         try
         {
             var adapters = WindowsNetwork.GetAdapters();
-            AdapterCombo.ItemsSource = adapters;
-            AdapterCombo.SelectedItem = adapters.FirstOrDefault(a => a.Id == id) ?? adapters.FirstOrDefault();
+            SetAdapters(adapters, id);
             if (adapters.Count == 0) StatusText.Text = "IPv4 네트워크 어댑터를 찾지 못했습니다.";
         }
         catch (Exception ex) { ShowError(ex); }
+    }
+
+    private void SetAdapters(IReadOnlyList<AdapterInfo> adapters, string? preferredId = null)
+    {
+        string? previousId = SelectedAdapter?.Id;
+        string requestedSubnet = SubnetBox.Text;
+        AdapterCombo.ItemsSource = adapters;
+        AdapterCombo.SelectedItem = adapters.FirstOrDefault(a => a.Id == (previousId ?? preferredId)) ?? adapters.FirstOrDefault();
+        if (previousId is not null && SelectedAdapter?.Id == previousId)
+            SubnetBox.Text = requestedSubnet;
     }
 
     private void Adapter_Changed(object sender, SelectionChangedEventArgs e)
@@ -157,6 +171,7 @@ public partial class MainWindow : Window
             SubnetBox.Text = subnet.ToString();
             bool autoAdd = AutoAddCheck.IsChecked == true, resolve = ResolveCheck.IsChecked == true;
             var options = ReadScanOptions();
+            var elapsed = Stopwatch.StartNew();
             devices.Clear(); FilterBox.Clear(); ScanProgressBar.Value = 0;
             scanCancellation = new();
             SetBusy(true, true);
@@ -165,14 +180,17 @@ public partial class MainWindow : Window
             {
                 ScanProgressBar.Value = p.Total == 0 ? 0 : p.Completed * 100.0 / p.Total;
                 ScanState.Text = p.Message;
+                if (p.Completed == 0) Log(p.Message);
             });
             var resultProgress = new Progress<DeviceResult>(d => devices.Add(d));
             var summary = await new ScanCoordinator(network).ScanAsync(adapter, subnet, autoAdd, resolve, resultProgress, progress, scanCancellation.Token, options);
             // Flush queued Progress callbacks before the final status is shown.
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
             string cleanup = summary.TemporaryAddress is null ? "기존 IP 사용" : $"임시 IP {summary.TemporaryAddress} 삭제 완료";
-            ScanState.Text = $"{(summary.Cancelled ? "검색 중지" : "검색 완료")} · 장비 {summary.Found - summary.LocalFound}개 · 내 PC {summary.LocalFound}개 · {cleanup}";
+            ScanState.Text = $"{(summary.Cancelled ? "검색 중지" : "검색 완료")} · 장비 {summary.Found - summary.LocalFound}개 · 내 PC {summary.LocalFound}개 · {elapsed.Elapsed.TotalSeconds:F1}초 · {cleanup}";
             Log(ScanState.Text);
+            if (!options.IncludeArp)
+                Log("ARP 확인이 꺼져 있습니다. ICMP 응답이 없는 장비를 찾으려면 ‘ARP / MAC 확인’을 켜고 다시 검색하세요.");
             LastScanLabel.Text = $"최근 검색 {DateTime.Now:HH:mm}";
             StatusText.Text = "● " + ScanState.Text;
         }

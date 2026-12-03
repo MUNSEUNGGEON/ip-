@@ -221,6 +221,28 @@ await Check("Narrow local subnet cannot cover a wider search", async () =>
     await new ScanCoordinator(fake).ScanAsync(selected, range, true, false, null, null, default);
     Assert(fake.AddCalls == 1);
 });
+
+await Check("Multihomed adapter prefers the matching subnet over an earlier broad address", async () =>
+{
+    var adapter = selected with { Addresses = new[] { new AdapterAddress("192.168.2.10",16), new AdapterAddress("192.168.3.16",24) } };
+    var fake = new FakeNetwork(adapter);
+    await new ScanCoordinator(fake).ScanAsync(adapter, Ipv4Subnet.Parse("192.168.3.0/24"), false, false, null, null, default);
+    Assert(fake.AddCalls == 0 && fake.Sources.All(s => s == "192.168.3.16"));
+});
+await Check("An in-range source is preferred even when an out-of-range source has a longer prefix", async () =>
+{
+    var adapter = selected with { Addresses = new[] { new AdapterAddress("192.168.3.200",24), new AdapterAddress("192.168.3.16",16) } };
+    var fake = new FakeNetwork(adapter);
+    await new ScanCoordinator(fake).ScanAsync(adapter, Ipv4Subnet.Parse("192.168.3.0/25"), false, false, null, null, default);
+    Assert(fake.Sources.All(s => s == "192.168.3.16"));
+});
+await Check("Matching tentative sources are never preferred over a usable broader address", async () =>
+{
+    var adapter = selected with { Addresses = new[] { new AdapterAddress("192.168.3.16",24,false), new AdapterAddress("192.168.2.10",16) } };
+    var fake = new FakeNetwork(adapter);
+    await new ScanCoordinator(fake).ScanAsync(adapter, Ipv4Subnet.Parse("192.168.3.0/24"), false, false, null, null, default);
+    Assert(fake.AddCalls == 0 && fake.Sources.All(s => s == "192.168.2.10"));
+});
 Console.WriteLine($"\n{passed} checks passed. No real adapter settings were modified.");
 
 sealed class Inline<T>(Action<T> report) : IProgress<T> { public void Report(T value) => report(value); }

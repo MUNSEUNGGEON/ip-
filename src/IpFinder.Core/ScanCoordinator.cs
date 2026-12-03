@@ -21,7 +21,11 @@ public sealed class ScanCoordinator(IScanNetwork network)
         options.Validate();
         var adapter = await network.RefreshAsync(selected.Id, cancellationToken);
         if (!adapter.IsUp) throw new InvalidOperationException("선택한 어댑터가 연결되어 있지 않습니다. 케이블 또는 Wi-Fi 연결을 확인하세요.");
-        string? source = adapter.Addresses.FirstOrDefault(a => a.Covers(subnet))?.Address;
+        // Prefer an address inside the requested range, then the most specific local prefix.
+        // A broader address listed first may use a source outside a device's return subnet.
+        string? source = adapter.Addresses.Where(a => a.Covers(subnet))
+            .OrderByDescending(a => subnet.IsHost(a.Address)).ThenByDescending(a => a.Prefix)
+            .FirstOrDefault()?.Address;
         ITemporaryAddress? temporary = null;
         int completed = 0, found = 0, localFound = 0;
         bool cancelled = false;
