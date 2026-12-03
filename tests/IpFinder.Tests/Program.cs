@@ -108,15 +108,55 @@ foreach (var invalid in new[] { new ScanOptions(0), new ScanOptions(129), new Sc
         await Throws<ArgumentException>(() => new ScanCoordinator(fake).ScanAsync(selected, range, true, false, null, null, default, invalid));
         Assert(fake.AddCalls == 0 && fake.Probed.Count == 0);
     });
-await Check("Existing subnet: no temporary address; no-response and local IP omitted", async () =>
+await Check("Existing subnet: local PC is included and nonresponding remote IPs are omitted", async () =>
 {
     var fake = new FakeNetwork(selected);
     fake.Found = "192.168.10.1";
     var output = new List<DeviceResult>();
     var summary = await new ScanCoordinator(fake).ScanAsync(selected, Ipv4Subnet.Parse("192.168.10.0/24"), true, false, new Inline<DeviceResult>(d => { lock(output) output.Add(d); }), null, default);
-    Assert(fake.AddCalls == 0 && fake.Lease.Disposals == 0 && summary.Found == 1 && output.Count == 1);
+    Assert(fake.AddCalls == 0 && fake.Lease.Disposals == 0 && summary.Found == 2 && summary.LocalFound == 1 && output.Count == 2);
+    Assert(output.Single(d => d.IsLocal).Address == "192.168.10.20" && output.Single(d => d.IsLocal).Method == "로컬 등록" && output.Single(d => d.IsLocal).Latency is null);
     Assert(!fake.Probed.Contains("192.168.10.20"));
     Assert(fake.Sources.All(s => s == "192.168.10.20"));
+});
+await Check("Every permanent local IP in the search range is shown once", async () =>
+{
+    var adapter = selected with { Addresses = new[] { new AdapterAddress("192.168.0.2", 29), new AdapterAddress("192.168.0.3", 29), new AdapterAddress("192.168.10.20", 24) } };
+    var fake = new FakeNetwork(adapter); var output = new List<DeviceResult>();
+    var summary = await new ScanCoordinator(fake).ScanAsync(adapter, range, true, false, new Inline<DeviceResult>(d => { lock(output) output.Add(d); }), null, default);
+    Assert(summary.Found == 2 && summary.LocalFound == 2 && output.All(d => d.IsLocal));
+    Assert(output.Select(d => d.Address).Order().SequenceEqual(new[] { "192.168.0.2", "192.168.0.3" }));
+    Assert(!fake.Probed.Contains("192.168.0.2") && !fake.Probed.Contains("192.168.0.3"));
+});
+await Check("A registered local IP needing attention is labeled without a fabricated response", async () =>
+{
+    var adapter = selected with { Addresses = new[] { new AdapterAddress("192.168.0.2",29,false) } };
+    var fake = new FakeNetwork(adapter); var output = new List<DeviceResult>();
+    await new ScanCoordinator(fake).ScanAsync(adapter, range, true, false, new Inline<DeviceResult>(d => { lock(output) output.Add(d); }), null, default);
+    Assert(output.Single().IsLocal && output.Single().Method.Contains("상태 확인") && output.Single().Latency is null);
+    Assert(!fake.Probed.Contains("192.168.0.2") && !fake.Probed.Contains(fake.Lease.Address));
+});
+await Check("Manual local IP can be selected for deletion", () =>
+{
+    LocalAddressDeletion.Validate(selected, selected.Addresses[0]); return Task.CompletedTask;
+});
+await Check("Remote IP cannot be deleted using local selection", () => Throws<InvalidOperationException>(() =>
+{
+    LocalAddressDeletion.Validate(selected, new("192.168.10.99",24)); return Task.CompletedTask;
+}));
+await Check("DHCP local IP cannot be directly deleted", () => Throws<InvalidOperationException>(() =>
+{
+    var address = new AdapterAddress("192.168.10.20",24,true,"Dhcp");
+    LocalAddressDeletion.Validate(selected with { Addresses = new[] { address } }, address); return Task.CompletedTask;
+}));
+await Check("Deletion rejects a stale prefix selection", () => Throws<InvalidOperationException>(() =>
+{
+    LocalAddressDeletion.Validate(selected, new("192.168.10.20",25)); return Task.CompletedTask;
+}));
+await Check("Manual /32 address can be selected for deletion", () =>
+{
+    var address = new AdapterAddress("192.168.10.20",32);
+    LocalAddressDeletion.Validate(selected with { Addresses = new[] { address } }, address); return Task.CompletedTask;
 });
 await Check("Missing subnet: add then delete; temporary source is excluded", async () =>
 {

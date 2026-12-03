@@ -12,6 +12,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw '테스트 실패' }
     & (Join-Path $PSScriptRoot 'test-settings.ps1')
     & (Join-Path $PSScriptRoot 'test-add-ip.ps1')
+    & (Join-Path $PSScriptRoot 'test-delete-ip.ps1')
     if ($SelfContained) {
         dotnet publish src/IpFinder/IpFinder.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:NuGetAudit=false -o artifacts/publish/win-x64
     } else {

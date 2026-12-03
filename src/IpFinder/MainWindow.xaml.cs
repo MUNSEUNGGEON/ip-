@@ -32,8 +32,8 @@ public partial class MainWindow : Window
         var view = CollectionViewSource.GetDefaultView(devices);
         view.SortDescriptions.Add(new(nameof(DeviceResult.SortAddress), ListSortDirection.Ascending));
         view.Filter = row => row is DeviceResult d && (string.IsNullOrWhiteSpace(FilterBox.Text) ||
-            $"{d.Address} {d.HostName} {d.Mac} {d.Method}".Contains(FilterBox.Text, StringComparison.OrdinalIgnoreCase));
-        devices.CollectionChanged += (_, _) => { EmptyState.Visibility = devices.Count == 0 ? Visibility.Visible : Visibility.Collapsed; ResultCountLabel.Text = $"응답 {devices.Count}개"; };
+            $"{d.Address} {d.HostName} {d.Mac} {d.Method} {d.DeviceType}".Contains(FilterBox.Text, StringComparison.OrdinalIgnoreCase));
+        devices.CollectionChanged += (_, _) => { EmptyState.Visibility = devices.Count == 0 ? Visibility.Visible : Visibility.Collapsed; ResultCountLabel.Text = $"장비 {devices.Count(d => !d.IsLocal)}개 · 내 PC {devices.Count(d => d.IsLocal)}개"; };
         if (App.Demo) LoadDemo();
         else
         {
@@ -52,14 +52,15 @@ public partial class MainWindow : Window
     private void LoadDemo()
     {
         AdapterCombo.ItemsSource = new[] { new AdapterInfo("demo", 4, "Ethernet", "Intel Ethernet Controller · 유선 네트워크", true, false,
-            new[] { new AdapterAddress("192.168.10.20", 24) }, "192.168.10.1", new[] { "192.168.10.1" }, "12-34-56-78-9A-BC") };
+            new[] { new AdapterAddress("192.168.10.20", 24), new AdapterAddress("192.168.0.20", 24) }, "192.168.10.1", new[] { "192.168.10.1" }, "12-34-56-78-9A-BC") };
         AdapterCombo.SelectedIndex = 0;
         SubnetBox.Text = "192.168.0.0/24";
         devices.Add(new("192.168.0.1", "Gateway", "00-1A-2B-3C-4D-01", 1, "ICMP 응답"));
         devices.Add(new("192.168.0.31", "TEST-DEVICE-01", "00-1A-2B-3C-4D-31", 2, "ICMP 응답"));
         devices.Add(new("192.168.0.32", "TEST-DEVICE-02", "00-1A-2B-3C-4D-32", 3, "ICMP 응답"));
         devices.Add(new("192.168.0.45", "—", "00-1A-2B-3C-4D-45", null, "ARP 확인"));
-        ScanState.Text = "검색 완료 · 응답 4개 · 임시 IP 192.168.0.254 삭제 완료";
+        devices.Add(new("192.168.0.20", "MY-PC", "12-34-56-78-9A-BC", null, "로컬 등록", true));
+        ScanState.Text = "검색 완료 · 장비 4개 · 내 PC 1개 · 임시 IP 192.168.0.254 삭제 완료";
         ScanProgressBar.Value = 100;
         LastScanLabel.Text = "최근 검색 14:32";
         profiles.Add(new("사무실", false, "192.168.10.20", "255.255.255.0", "192.168.10.1", "192.168.10.1", ""));
@@ -72,6 +73,12 @@ public partial class MainWindow : Window
         FilterBox.Text = "192.168.0.31";
         if (CollectionViewSource.GetDefaultView(devices).Cast<object>().Count() != 1) throw new InvalidOperationException("결과 필터 검증 실패");
         FilterBox.Clear();
+        FilterBox.Text = "내 PC";
+        if (CollectionViewSource.GetDefaultView(devices).Cast<object>().Count() != 1) throw new InvalidOperationException("내 PC 검색 결과 구분 검증 실패");
+        FilterBox.Clear();
+        LocalIpCombo.SelectedIndex = 1;
+        if (LocalIpCombo.SelectedItem is not AdapterAddress selected || selected.Address != "192.168.0.20" || !DeleteIpButton.IsEnabled) throw new InvalidOperationException("삭제할 IP 선택 검증 실패");
+        LocalIpCombo.SelectedIndex = 0;
         if (ReadScanOptions() != new ScanOptions()) throw new InvalidOperationException("기본 검색 설정 검증 실패");
         ConcurrencyCombo.SelectedIndex = 2; TimeoutCombo.SelectedIndex = 0; ArpCheck.IsChecked = false;
         if (ReadScanOptions() != new ScanOptions(64, 350, false)) throw new InvalidOperationException("검색 속도 설정 검증 실패");
@@ -117,6 +124,8 @@ public partial class MainWindow : Window
     {
         if (SelectedAdapter is not { } adapter || IpBox is null) return;
         OperationCombo.SelectedIndex = 0;
+        LocalIpCombo.ItemsSource = adapter.Addresses;
+        LocalIpCombo.SelectedIndex = adapter.Addresses.Count > 0 ? 0 : -1;
         SidebarAdapter.Text = "● " + adapter.Name;
         if (((App)Application.Current).WidgetMode) ((App)Application.Current).SelectWidgetAdapter(adapter.Id);
         SidebarAddress.Text = adapter.AddressSummary;
@@ -162,7 +171,7 @@ public partial class MainWindow : Window
             // Flush queued Progress callbacks before the final status is shown.
             await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
             string cleanup = summary.TemporaryAddress is null ? "기존 IP 사용" : $"임시 IP {summary.TemporaryAddress} 삭제 완료";
-            ScanState.Text = $"{(summary.Cancelled ? "검색 중지" : "검색 완료")} · 응답 {summary.Found}개 · {cleanup}";
+            ScanState.Text = $"{(summary.Cancelled ? "검색 중지" : "검색 완료")} · 장비 {summary.Found - summary.LocalFound}개 · 내 PC {summary.LocalFound}개 · {cleanup}";
             Log(ScanState.Text);
             LastScanLabel.Text = $"최근 검색 {DateTime.Now:HH:mm}";
             StatusText.Text = "● " + ScanState.Text;
@@ -188,6 +197,7 @@ public partial class MainWindow : Window
         ScanButton.Content = value && searching ? "검색 중지" : "검색 시작";
         ScanButton.IsEnabled = !value || searching;
         ExportButton.IsEnabled = !value; ElevateButton.IsEnabled = !value; CleanupButton.IsEnabled = !value;
+        DeleteIpButton.IsEnabled = !value && LocalIpCombo.SelectedItem is AdapterAddress { CanDelete: true };
     }
 
     private void Filter_Changed(object sender, TextChangedEventArgs e)
@@ -198,6 +208,32 @@ public partial class MainWindow : Window
         int.Parse(((ComboBoxItem)ConcurrencyCombo.SelectedItem).Content.ToString()!),
         int.Parse(((ComboBoxItem)TimeoutCombo.SelectedItem).Tag.ToString()!), ArpCheck.IsChecked == true);
     private void Refresh_Click(object sender, RoutedEventArgs e) { if (App.Demo) return; RefreshAdapters(); }
+    private void LocalIp_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (DeleteIpButton is null) return;
+        DeleteIpButton.IsEnabled = !busy && LocalIpCombo.SelectedItem is AdapterAddress { CanDelete: true };
+        if (LocalIpCombo.SelectedItem is AdapterAddress address && !AddingIp) { IpBox.Text = address.Address; MaskBox.Text = address.Mask; }
+    }
+    private async void DeleteIp_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.Demo) { DemoMessage(); return; }
+        bool attempted = false;
+        try
+        {
+            var adapter = SelectedAdapter ?? throw new InvalidOperationException("어댑터를 먼저 선택하세요.");
+            var address = LocalIpCombo.SelectedItem as AdapterAddress ?? throw new InvalidOperationException("삭제할 내 PC IP를 선택하세요.");
+            LocalAddressDeletion.Validate(adapter, address);
+            if (network.HasPendingCleanup) throw new InvalidOperationException("검색용 임시 IP를 먼저 정리하세요.");
+            if (!WindowsNetwork.IsAdministrator) throw new InvalidOperationException("IP 삭제에는 관리자 권한이 필요합니다. 왼쪽 아래에서 관리자 권한으로 실행하세요.");
+            if (MessageBox.Show(this, $"어댑터: {adapter.Name}\n삭제 IP: {address.Address}/{address.Prefix}\n\n이 IP를 현재 설정과 재부팅 후 설정에서 삭제합니다.\n해당 IP를 사용하는 연결은 끊어질 수 있습니다.\n마지막 IP를 삭제해도 DHCP로 자동 전환하지 않습니다.\n\n선택한 IP를 삭제할까요?", "내 PC IP 삭제", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            SetBusy(true); attempted = true;
+            Log($"IP 삭제 시작 · {adapter.Name} · {address.Address}/{address.Prefix}");
+            await SettingsService.DeleteAsync(adapter, address);
+            StatusText.Text = $"● {address.Address} 삭제 완료"; Log(StatusText.Text);
+        }
+        catch (Exception ex) { ShowError(ex); }
+        finally { if (attempted) RefreshAdapters(); SetBusy(false); if (closeRequested) FinishClose(); }
+    }
     private void Mode_Changed(object sender, RoutedEventArgs e)
     {
         if (StaticFields is null) return;
@@ -309,8 +345,8 @@ public partial class MainWindow : Window
             static string Csv(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
             // Prefix spreadsheet formula characters in network-provided host names.
             static string Safe(string value) => value.Length > 0 && "=+-@\t\r\n".Contains(value[0]) ? "'" + value : value;
-            var lines = new List<string> { "IP 주소,호스트명,MAC 주소,지연,확인 방식" };
-            foreach (var d in devices.OrderBy(d => d.SortAddress)) lines.Add(string.Join(",", new[] { d.Address, d.HostName, d.Mac, d.LatencyText, d.Method }.Select(v => Csv(Safe(v)))));
+            var lines = new List<string> { "IP 주소,구분,호스트명,MAC 주소,지연,확인 방식" };
+            foreach (var d in devices.OrderBy(d => d.SortAddress)) lines.Add(string.Join(",", new[] { d.Address, d.DeviceType, d.HostName, d.Mac, d.LatencyText, d.Method }.Select(v => Csv(Safe(v)))));
             File.WriteAllLines(dialog.FileName, lines, new UTF8Encoding(true)); Log($"CSV 저장 · {dialog.FileName}");
         }
         catch (Exception ex) { ShowError(ex); }

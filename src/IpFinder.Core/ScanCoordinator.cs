@@ -23,7 +23,7 @@ public sealed class ScanCoordinator(IScanNetwork network)
         if (!adapter.IsUp) throw new InvalidOperationException("선택한 어댑터가 연결되어 있지 않습니다. 케이블 또는 Wi-Fi 연결을 확인하세요.");
         string? source = adapter.Addresses.FirstOrDefault(a => a.Covers(subnet))?.Address;
         ITemporaryAddress? temporary = null;
-        int completed = 0, found = 0;
+        int completed = 0, found = 0, localFound = 0;
         bool cancelled = false;
         try
         {
@@ -36,22 +36,24 @@ public sealed class ScanCoordinator(IScanNetwork network)
             }
             cancellationToken.ThrowIfCancellationRequested();
             progress?.Report(new(0, subnet.HostCount, $"{source}에서 양끝 병렬 검색 · 동시 {options.MaxConcurrency}개 · ICMP {options.TimeoutMs}ms"));
-            var excluded = adapter.Addresses.Select(a => a.Address).ToHashSet();
-            // The temporary source belongs to this PC and must not appear as a discovered device.
-            excluded.Add(source);
+            var localAddresses = adapter.Addresses.GroupBy(a => a.Address).ToDictionary(g => g.Key, g => g.First());
             await Parallel.ForEachAsync(subnet.HostsFromBothEnds(), new ParallelOptions { MaxDegreeOfParallelism = options.MaxConcurrency, CancellationToken = cancellationToken }, async (ip, token) =>
             {
-                if (!excluded.Contains(ip))
+                if (ip != temporary?.Address)
                 {
-                    var device = await network.ProbeAsync(source, ip, resolveNames, options, token);
+                    // Registered local IPs are known from the adapter, not inferred from a remote ping.
+                    var device = localAddresses.TryGetValue(ip, out var local)
+                        ? new DeviceResult(ip, Environment.MachineName, adapter.Mac, null, local.Preferred ? "로컬 등록" : "로컬 등록 · 상태 확인", true)
+                        : await network.ProbeAsync(source, ip, resolveNames, options, token);
                     if (device is not null)
                     {
                         Interlocked.Increment(ref found);
+                        if (device.IsLocal) Interlocked.Increment(ref localFound);
                         results?.Report(device);
                     }
                 }
                 int done = Interlocked.Increment(ref completed);
-                progress?.Report(new(done, subnet.HostCount, $"{done:N0} / {subnet.HostCount:N0} 확인 · 응답 {Volatile.Read(ref found)}개"));
+                progress?.Report(new(done, subnet.HostCount, $"{done:N0} / {subnet.HostCount:N0} 확인 · 결과 {Volatile.Read(ref found)}개 · 내 PC {Volatile.Read(ref localFound)}개"));
             });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { cancelled = true; }
@@ -64,6 +66,6 @@ public sealed class ScanCoordinator(IScanNetwork network)
                 await temporary.DisposeAsync();
             }
         }
-        return new(completed, found, cancelled, temporary?.Address);
+        return new(completed, found, cancelled, temporary?.Address, localFound);
     }
 }

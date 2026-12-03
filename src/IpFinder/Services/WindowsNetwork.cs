@@ -10,6 +10,7 @@ namespace IpFinder.Services;
 public sealed class WindowsNetwork : IScanNetwork
 {
     private readonly List<TemporaryAddress> pending = new();
+    private Dictionary<string, AdapterInfo> localAddresses = new();
     public bool HasPendingCleanup => pending.Count != 0;
     public static bool IsAdministrator => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
 
@@ -22,7 +23,7 @@ public sealed class WindowsNetwork : IScanNetwork
         var p = nic.GetIPProperties();
         var v4 = p.GetIPv4Properties();
         var addresses = p.UnicastAddresses.Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
-            .Select(a => new AdapterAddress(a.Address.ToString(), a.PrefixLength, a.DuplicateAddressDetectionState == DuplicateAddressDetectionState.Preferred)).ToList();
+            .Select(a => new AdapterAddress(a.Address.ToString(), a.PrefixLength, a.DuplicateAddressDetectionState == DuplicateAddressDetectionState.Preferred, a.PrefixOrigin.ToString())).ToList();
         return new(nic.Id, v4.Index, nic.Name, nic.Description, nic.OperationalStatus == OperationalStatus.Up,
             v4.IsDhcpEnabled, addresses,
             p.GatewayAddresses.FirstOrDefault(g => g.Address.AddressFamily == AddressFamily.InterNetwork)?.Address.ToString() ?? "",
@@ -33,9 +34,12 @@ public sealed class WindowsNetwork : IScanNetwork
     public Task<AdapterInfo> RefreshAsync(string adapterId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var nic = NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(a => a.Id == adapterId)
+        var adapters = GetAdapters();
+        localAddresses = adapters.Where(a => a.IsUp).SelectMany(a => a.Addresses.Select(ip => (ip.Address, Adapter: a)))
+            .GroupBy(item => item.Address).ToDictionary(g => g.Key, g => g.First().Adapter);
+        var nic = adapters.FirstOrDefault(a => a.Id == adapterId)
             ?? throw new InvalidOperationException("어댑터가 제거되었습니다. 새로 고침 후 다시 선택하세요.");
-        return Task.FromResult(ReadAdapter(nic));
+        return Task.FromResult(nic);
     }
 
     public async Task<ITemporaryAddress> AddTemporaryAsync(AdapterInfo adapter, Ipv4Subnet subnet, IProgress<ScanProgress>? progress, CancellationToken cancellationToken)
@@ -88,6 +92,8 @@ public sealed class WindowsNetwork : IScanNetwork
     public async Task<DeviceResult?> ProbeAsync(string source, string destination, bool resolveNames, ScanOptions options, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (localAddresses.TryGetValue(destination, out var local))
+            return new(destination, Environment.MachineName, local.Mac, null, "로컬 등록", true);
         var result = await Task.Run(() =>
         {
             long? latency = NativeNetwork.Echo(source, destination, options.TimeoutMs);

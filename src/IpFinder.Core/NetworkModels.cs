@@ -75,8 +75,10 @@ public sealed record Ipv4Subnet(uint Network, int Prefix)
     }
 }
 
-public sealed record AdapterAddress(string Address, int Prefix, bool Preferred = true)
+public sealed record AdapterAddress(string Address, int Prefix, bool Preferred = true, string Origin = "Manual")
 {
+    public bool CanDelete => Origin == "Manual";
+    public string Display => $"{Address}/{Prefix} · {(Origin == "Dhcp" ? "DHCP" : CanDelete ? "수동" : "자동")}";
     public string Mask => Prefix == 0 ? "0.0.0.0" : Ipv4Subnet.Format(uint.MaxValue << (32 - Prefix));
     public bool Covers(Ipv4Subnet subnet) => Preferred && Prefix is >= 1 and <= 30 && Prefix <= subnet.Prefix &&
         (Ipv4Subnet.ToUInt(Address) & (uint.MaxValue << (32 - Prefix))) == (subnet.Network & (uint.MaxValue << (32 - Prefix)));
@@ -89,8 +91,9 @@ public sealed record AdapterInfo(string Id, int Index, string Name, string Descr
     public string AddressSummary => Addresses.Count == 0 ? "IPv4 주소 없음" : string.Join("   ·   ", Addresses.Select(a => $"{a.Address}/{a.Prefix}"));
 }
 
-public sealed record DeviceResult(string Address, string HostName, string Mac, long? Latency, string Method)
+public sealed record DeviceResult(string Address, string HostName, string Mac, long? Latency, string Method, bool IsLocal = false)
 {
+    public string DeviceType => IsLocal ? "내 PC" : "장비";
     public uint SortAddress => Ipv4Subnet.ToUInt(Address);
     public string LatencyText => Latency is null ? "—" : Latency == 0 ? "<1 ms" : $"{Latency} ms";
 }
@@ -104,7 +107,7 @@ public sealed record ScanOptions(int MaxConcurrency = 32, int TimeoutMs = 700, b
         if (TimeoutMs is < 100 or > 3000) throw new ArgumentException("ICMP 대기 시간은 100 ~ 3,000ms여야 합니다.");
     }
 }
-public sealed record ScanSummary(int Completed, int Found, bool Cancelled, string? TemporaryAddress);
+public sealed record ScanSummary(int Completed, int Found, bool Cancelled, string? TemporaryAddress, int LocalFound = 0);
 public sealed record NetworkProfile(string Name, bool Dhcp, string Address, string Mask, string Gateway, string Dns1, string Dns2, bool AddIp = false);
 
 public static class ProfileValidation
@@ -127,5 +130,17 @@ public static class ProfileValidation
             Ipv4Subnet.ValidateUnicast(Ipv4Subnet.ToUInt(dns));
         if (string.IsNullOrWhiteSpace(profile.Dns1) && !string.IsNullOrWhiteSpace(profile.Dns2))
             throw new ArgumentException("보조 DNS를 사용하려면 기본 DNS를 먼저 입력하세요.");
+    }
+}
+
+public static class LocalAddressDeletion
+{
+    public static void Validate(AdapterInfo adapter, AdapterAddress selected)
+    {
+        Ipv4Subnet.ValidateUnicast(Ipv4Subnet.ToUInt(selected.Address));
+        if (selected.Prefix is < 0 or > 32) throw new ArgumentException("IP의 접두사 길이가 올바르지 않습니다.");
+        if (!selected.CanDelete) throw new InvalidOperationException("DHCP 또는 자동 할당 주소는 직접 삭제할 수 없습니다. DHCP 설정을 사용하세요.");
+        if (!adapter.Addresses.Any(a => a.Address == selected.Address && a.Prefix == selected.Prefix && a.CanDelete))
+            throw new InvalidOperationException("선택한 어댑터에 해당 수동 IP가 없습니다. 새로 고침 후 다시 선택하세요.");
     }
 }
