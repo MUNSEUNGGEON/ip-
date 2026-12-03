@@ -9,7 +9,12 @@ $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{B80255CF-9467
 if (Test-Path -LiteralPath $key) { throw 'IP Finder가 이미 설치되어 있어 기존 설치를 보호하기 위해 설치 시험을 중단했습니다.' }
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $runName = 'IpFinderDesktopWidget'
-if ($null -ne (Get-ItemPropertyValue -LiteralPath $runKey -Name $runName -ErrorAction SilentlyContinue)) { throw '기존 위젯 자동 실행 설정을 보호하기 위해 설치 시험을 중단했습니다.' }
+function Get-WidgetStartupValue {
+    $entry = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run')
+    try { if ($entry) { return $entry.GetValue($runName) } }
+    finally { if ($entry) { $entry.Dispose() } }
+}
+if ($null -ne (Get-WidgetStartupValue)) { throw '기존 위젯 자동 실행 설정을 보호하기 위해 설치 시험을 중단했습니다.' }
 New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
 $target = Join-Path $testRoot ('app-' + [guid]::NewGuid().ToString('N'))
 $installed = Join-Path $target 'IpFinder.exe'
@@ -22,7 +27,7 @@ try {
         if ($process.ExitCode -ne 0) { throw "설치 시험 실패 ($pass): $($process.ExitCode)" }
         if (-not (Test-Path -LiteralPath $installed) -or -not (Test-Path -LiteralPath $key)) { throw '실행 파일 또는 제거 등록이 없습니다.' }
         if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath (Join-Path $PublishDirectory 'IpFinder.exe')).Hash) { throw '설치된 실행 파일이 배포본과 다릅니다.' }
-        $startup = Get-ItemPropertyValue -LiteralPath $runKey -Name $runName -ErrorAction SilentlyContinue
+        $startup = Get-WidgetStartupValue
         if ($pass -eq 1 -and $null -ne $startup) { throw '선택하지 않은 자동 실행이 등록되었습니다.' }
         if ($pass -eq 2 -and ($startup -ne ('"' + $installed + '" --widget'))) { throw '선택한 위젯 자동 실행이 올바르게 등록되지 않았습니다.' }
         Write-Host "PASS setup install/reinstall: $pass"
@@ -41,7 +46,7 @@ try {
         $remove = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="' + $uninstallLog + '"')) -Wait -PassThru -WindowStyle Hidden
         if ($remove.ExitCode -ne 0) { throw "제거 시험 실패: $($remove.ExitCode)" }
         if ((Test-Path -LiteralPath $installed) -or (Test-Path -LiteralPath $key)) { throw '제거 후 앱 또는 제거 등록이 남아 있습니다.' }
-        if ($null -ne (Get-ItemPropertyValue -LiteralPath $runKey -Name $runName -ErrorAction SilentlyContinue)) { throw '제거 후 위젯 자동 실행이 남아 있습니다.' }
+        if ($null -ne (Get-WidgetStartupValue)) { throw '제거 후 위젯 자동 실행이 남아 있습니다.' }
         Write-Host 'PASS setup uninstall'
     }
 }

@@ -6,7 +6,7 @@ Windows용 IPv4 검색 및 내 PC IP 변경 프로그램입니다. C# / .NET 10 
 
 ## 실행
 
-- **[최신 Setup 다운로드](https://github.com/MUNSEUNGGEON/ip-/releases/latest)**에서 `IpFinder-Setup-버전-win-x64.exe`를 받아 실행하세요. [v1.3.0 Setup 바로 받기](https://github.com/MUNSEUNGGEON/ip-/releases/download/v1.3.0/IpFinder-Setup-1.3.0-win-x64.exe)
+- **[최신 Setup 다운로드](https://github.com/MUNSEUNGGEON/ip-/releases/latest)**에서 `IpFinder-Setup-버전-win-x64.exe`를 받아 실행하세요. [v1.3.1 Setup 바로 받기](https://github.com/MUNSEUNGGEON/ip-/releases/download/v1.3.1/IpFinder-Setup-1.3.1-win-x64.exe)
 - 설치는 현재 사용자 계정에 진행하며 시작 메뉴 바로가기를 만듭니다. 바탕화면 바로가기는 선택할 수 있습니다. Windows 설정 → 앱 → 설치된 앱에서 제거합니다. 제거해도 저장된 프로필은 유지합니다.
 - Windows 10/11 x64에서 사용합니다.
 - 자체 포함 게시본 `IpFinder.exe`는 .NET을 따로 설치하지 않고 실행할 수 있습니다. 소스 빌드와 프레임워크 종속 게시본에는 각각 .NET 10 SDK와 .NET 10 Desktop Runtime이 필요합니다.
