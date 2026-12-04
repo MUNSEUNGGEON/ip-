@@ -147,6 +147,7 @@ public partial class App : Application
                 else if (workspace is not null)
                 {
                     workspace.CheckDemoUi();
+                    if (args.Contains("--demo-settings")) workspace.ShowSettingsPreview();
                     if (args.Contains("--demo-add")) workspace.ShowAdditionPreview();
                 }
                 await Dispatcher.InvokeAsync(() =>

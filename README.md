@@ -1,16 +1,20 @@
 # IP Finder
 
-Windows용 IPv4 검색 및 내 PC IP 변경 프로그램입니다. C# / .NET 10 / WPF로 구현했으며, 디자인 시안 01번 워크스페이스를 적용했습니다.
+Windows용 IPv4 검색 및 내 PC IP 변경 프로그램입니다. C# / .NET 10 / WPF로 구현했으며, 900×620 크기의 컴팩트 화면을 적용했습니다.
 
-![IP Finder 실제 WPF 화면 — 예시 데이터](docs/app-preview.png)
+![IP Finder 검색 화면 — 예시 데이터](docs/app-preview.png)
+
+검색·IP 설정·프로필·기록을 상단 탭으로 전환합니다. IP 추가·변경·삭제는 **IP 설정** 탭에서 진행합니다.
+
+![IP Finder IP 설정 화면 — 예시 데이터](docs/settings-preview.png)
 
 ## 실행
 
-- **[최신 Setup 다운로드](https://github.com/MUNSEUNGGEON/ip-/releases/latest)**에서 `IpFinder-Setup-버전-win-x64.exe`를 받아 실행하세요. [v1.4.1 Setup 바로 받기](https://github.com/MUNSEUNGGEON/ip-/releases/download/v1.4.1/IpFinder-Setup-1.4.1-win-x64.exe)
+- **[최신 Setup 다운로드](https://github.com/MUNSEUNGGEON/ip-/releases/latest)**에서 `IpFinder-Setup-버전-win-x64.exe`를 받아 실행하세요. [v1.5.0 Setup 바로 받기](https://github.com/MUNSEUNGGEON/ip-/releases/download/v1.5.0/IpFinder-Setup-1.5.0-win-x64.exe)
 - 설치는 현재 사용자 계정에 진행하며 시작 메뉴 바로가기를 만듭니다. 바탕화면 바로가기는 선택할 수 있습니다. Windows 설정 → 앱 → 설치된 앱에서 제거합니다. 제거해도 저장된 프로필은 유지합니다.
 - Windows 10/11 x64에서 사용합니다.
 - 자체 포함 게시본 `IpFinder.exe`는 .NET을 따로 설치하지 않고 실행할 수 있습니다. 소스 빌드와 프레임워크 종속 게시본에는 각각 .NET 10 SDK와 .NET 10 Desktop Runtime이 필요합니다.
-- 조회와 기존 대역 검색은 일반 권한으로 사용할 수 있습니다. 임시 IP 추가와 고정 IP/DHCP 변경은 앱 왼쪽 아래 **관리자 권한으로 실행**을 누르세요.
+- 조회와 기존 대역 검색은 일반 권한으로 사용할 수 있습니다. 임시 IP 추가와 고정 IP/DHCP 변경은 앱 상단의 **관리자 실행**을 누르세요.
 
 ## IP 검색
 
@@ -53,7 +57,7 @@ Windows용 IPv4 검색 및 내 PC IP 변경 프로그램입니다. C# / .NET 10 
 - **내 PC에 등록된 IP**에서 수동 IP를 골라 **선택 IP 삭제**를 누르면 해당 주소만 현재 설정 및 재부팅 후 저장 설정에서 삭제합니다. 관리자 권한이 필요하며 실행 전에 대상과 연결 영향 내용을 확인합니다. 다른 장비의 IP를 삭제하는 기능은 아닙니다.
 - DHCP/자동 할당 주소는 직접 삭제하지 않습니다. 마지막 수동 IP도 삭제할 수 있으나 통신이 끊어질 수 있으며 자동 DHCP 전환은 하지 않습니다. 필요하면 직접 DHCP 모드를 선택하세요.
 - 삭제 전 백업은 `%LOCALAPPDATA%\IpFinder\backup-delete-*.json`에 저장합니다. 일부 저장소만 변경된 실패는 성공으로 처리하지 않고 오류와 백업 경로를 표시합니다. 새로 고침으로 실제 상태를 확인하세요.
-- 오른쪽 작업 선택에서 **기존 IP 변경** 또는 **IP 추가 (기존 IP 유지)**를 선택합니다.
+- **IP 설정** 탭의 작업 선택에서 **기존 IP 변경** 또는 **IP 추가 (기존 IP 유지)**를 선택합니다.
 - **IP 추가**는 IP 주소와 서브넷 마스크만 사용합니다. 기존 IP·DHCP·기본 게이트웨이·DNS를 유지하고 주소를 영구 추가합니다. 검색용 임시 IP와 달리 검색 종료 또는 앱 종료 시 삭제하지 않으며 재부팅 후에도 유지합니다.
 - DHCP 어댑터에는 Windows의 DHCP/고정 IP 공존 옵션을 활성화한 후 추가합니다. 이 옵션은 추가 실패 시에도 활성화 상태로 남을 수 있습니다. 지원하지 않는 환경에서는 기존 IP를 교체하지 않고 오류를 표시합니다.
 - 이미 PC에 설정된 IP는 다시 추가하지 않습니다. DAD가 꺼져 있거나 주소 중복이 감지되면 중단하고, 추가 후 오류가 발생하면 해당 추가 주소만 정리합니다.
@@ -85,6 +89,7 @@ Windows용 IPv4 검색 및 내 PC IP 변경 프로그램입니다. C# / .NET 10 
 - `scripts/test-settings.ps1`은 실제 네트워크 명령을 모의 경계로 교체하여 설정 적용, DHCP 전환, DNS 실패 복원, IP 중복 복원을 검증합니다.
 - `scripts/test-add-ip.ps1`은 기존 주소 보존, DHCP 공존, 중복 주소/기존 로컬 주소 거부, DAD 비활성화, 게이트웨이 없음, 지원하지 않는 공존 옵션, 명령 실패 시 동작을 모의 검증합니다.
 - `scripts/test-delete-ip.ps1`은 선택 IP만 삭제, 현재/저장 설정 처리, DHCP 주소 및 오래된 선택 거부, 부분 실패 보고, 비어 있는 저장소와 조회 오류를 모의 검증합니다. 실제 네트워크는 변경하지 않습니다.
+- `--demo --demo-settings --capture 절대경로.png`로 IP 설정 탭을 이미지로 저장할 수 있습니다.
 - `--demo --capture 절대경로.png`는 실제 WPF 화면을 이미지로 저장하고 종료합니다. 필터, DHCP 입력 모드, 화면 전환도 검사합니다.
 - `--diagnose 결과.json`은 어댑터 조회와 루프백 ICMP만 검사하며 설정을 변경하지 않습니다.
 - `--demo --widget --capture 절대경로.png`는 예시 위젯을 열고 작업 화면 열기/숨김/재열기/종료를 검증한 뒤 이미지를 저장합니다. 사용자 설정과 자동 실행은 변경하지 않습니다.

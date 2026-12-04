@@ -44,7 +44,7 @@ public sealed class WindowsNetwork : IScanNetwork
 
     public async Task<ITemporaryAddress> AddTemporaryAsync(AdapterInfo adapter, Ipv4Subnet subnet, IProgress<ScanProgress>? progress, CancellationToken cancellationToken)
     {
-        if (!IsAdministrator) throw new InvalidOperationException("검색 대역을 자동 추가하려면 왼쪽 아래 ‘관리자 권한으로 실행’을 누르세요.");
+        if (!IsAdministrator) throw new InvalidOperationException("검색 대역을 자동 추가하려면 상단의 ‘관리자 실행’을 누르세요.");
         if (HasPendingCleanup) throw new InvalidOperationException("이전 검색의 임시 IP를 먼저 삭제해야 합니다. ‘임시 IP 정리’를 누르세요.");
         await SettingsService.EnsureDuplicateDetectionAsync(adapter.Index, cancellationToken);
         var allLocal = GetAdapters().SelectMany(a => a.Addresses).Select(a => a.Address).ToHashSet();

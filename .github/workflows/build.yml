@@ -24,6 +24,9 @@ jobs:
           $preview = Join-Path $pwd 'artifacts/app-preview.png'
           $process = Start-Process ./artifacts/publish/win-x64/IpFinder.exe -ArgumentList @('--demo','--capture',('"' + $preview + '"')) -Wait -PassThru -WindowStyle Hidden
           if ($process.ExitCode -ne 0 -or -not (Test-Path $preview)) { throw 'UI preview failed' }
+          $preview = Join-Path $pwd 'artifacts/settings-preview.png'
+          $process = Start-Process ./artifacts/publish/win-x64/IpFinder.exe -ArgumentList @('--demo','--demo-settings','--capture',('"' + $preview + '"')) -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0 -or -not (Test-Path $preview)) { throw 'Settings UI preview failed' }
       - name: Verify desktop widget and single-instance activation
         # Demo data and isolated IPC names; no network or startup changes.
         shell: pwsh
@@ -60,6 +63,7 @@ jobs:
           name: IpFinder-preview
           path: |
             artifacts/app-preview.png
+            artifacts/settings-preview.png
             artifacts/widget-preview.png
   release:
     if: startsWith(github.ref, 'refs/tags/v')

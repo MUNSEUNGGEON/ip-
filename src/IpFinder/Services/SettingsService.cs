@@ -59,7 +59,7 @@ public static class SettingsService
     private static async Task ExecuteAsync(AdapterInfo adapter, NetworkProfile profile, string operationScript, bool validateProfile = true, int? expectedPrefix = null)
     {
         if (validateProfile) ProfileValidation.Validate(profile);
-        if (!WindowsNetwork.IsAdministrator) throw new InvalidOperationException("IP 설정 변경에는 관리자 권한이 필요합니다. 왼쪽 아래에서 관리자 권한으로 다시 실행하세요.");
+        if (!WindowsNetwork.IsAdministrator) throw new InvalidOperationException("IP 설정 변경에는 관리자 권한이 필요합니다. 상단의 ‘관리자 실행’을 눌러 다시 실행하세요.");
         Directory.CreateDirectory(DataDirectory);
         // The payload is JSON encoded into Base64; no user input is interpolated into PowerShell code.
         string payload = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new

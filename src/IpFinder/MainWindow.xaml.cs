@@ -101,15 +101,24 @@ public partial class MainWindow : Window
         ShowView("logs");
         if (LogsView.Visibility != Visibility.Visible) throw new InvalidOperationException("기록 화면 검증 실패");
         ShowView("search");
+        ShowView("settings");
+        if (SettingsView.Visibility != Visibility.Visible || SearchView.Visibility != Visibility.Collapsed) throw new InvalidOperationException("IP 설정 탭 검증 실패");
+        ShowView("search");
         UpdateLayout();
     }
 
     internal void ShowAdditionPreview()
     {
         if (!App.Demo) return;
+        ShowView("settings");
         OperationCombo.SelectedIndex = 1;
         IpBox.Text = "192.168.2.20";
         UpdateLayout();
+    }
+
+    internal void ShowSettingsPreview()
+    {
+        if (App.Demo) { ShowView("settings"); UpdateLayout(); }
     }
 
     private void RefreshAdapters()
@@ -211,7 +220,7 @@ public partial class MainWindow : Window
         SettingsForm.IsEnabled = !value; SubnetBox.IsEnabled = !value;
         AutoAddCheck.IsEnabled = !value; ResolveCheck.IsEnabled = !value;
         ConcurrencyCombo.IsEnabled = !value; TimeoutCombo.IsEnabled = !value; ArpCheck.IsEnabled = !value;
-        ProfilesNav.IsEnabled = !value; LogsNav.IsEnabled = !value;
+        SettingsNav.IsEnabled = !value; ProfilesNav.IsEnabled = !value; LogsNav.IsEnabled = !value;
         ScanButton.Content = value && searching ? "검색 중지" : "검색 시작";
         ScanButton.IsEnabled = !value || searching;
         ExportButton.IsEnabled = !value; ElevateButton.IsEnabled = !value; CleanupButton.IsEnabled = !value;
@@ -242,7 +251,7 @@ public partial class MainWindow : Window
             var address = LocalIpCombo.SelectedItem as AdapterAddress ?? throw new InvalidOperationException("삭제할 내 PC IP를 선택하세요.");
             LocalAddressDeletion.Validate(adapter, address);
             if (network.HasPendingCleanup) throw new InvalidOperationException("검색용 임시 IP를 먼저 정리하세요.");
-            if (!WindowsNetwork.IsAdministrator) throw new InvalidOperationException("IP 삭제에는 관리자 권한이 필요합니다. 왼쪽 아래에서 관리자 권한으로 실행하세요.");
+            if (!WindowsNetwork.IsAdministrator) throw new InvalidOperationException("IP 삭제에는 관리자 권한이 필요합니다. 상단의 ‘관리자 실행’을 누르세요.");
             if (MessageBox.Show(this, $"어댑터: {adapter.Name}\n삭제 IP: {address.Address}/{address.Prefix}\n\n이 IP를 현재 설정과 재부팅 후 설정에서 삭제합니다.\n해당 IP를 사용하는 연결은 끊어질 수 있습니다.\n마지막 IP를 삭제해도 DHCP로 자동 전환하지 않습니다.\n\n선택한 IP를 삭제할까요?", "내 PC IP 삭제", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             SetBusy(true); attempted = true;
             Log($"IP 삭제 시작 · {adapter.Name} · {address.Address}/{address.Prefix}");
@@ -288,7 +297,7 @@ public partial class MainWindow : Window
             if (adding) profile = profile with { Dhcp = false, Gateway = "", Dns1 = "", Dns2 = "" };
             ProfileValidation.Validate(profile);
             if (network.HasPendingCleanup) throw new InvalidOperationException("임시 IP를 먼저 정리하세요.");
-            if (!WindowsNetwork.IsAdministrator) throw new InvalidOperationException("왼쪽 아래 ‘관리자 권한으로 실행’을 눌러 다시 실행하세요.");
+            if (!WindowsNetwork.IsAdministrator) throw new InvalidOperationException("상단의 ‘관리자 실행’을 눌러 다시 실행하세요.");
             string details = adding ? $"추가 IP: {profile.Address}\n마스크: {profile.Mask}\n\n기존 IP·DHCP·게이트웨이·DNS는 유지합니다.\n추가한 IP는 재부팅 후에도 유지합니다." : profile.Dhcp ? "IP 및 DNS 자동 할당(DHCP)" : $"IP: {profile.Address}\n마스크: {profile.Mask}\n게이트웨이: {(profile.Gateway.Length == 0 ? "없음" : profile.Gateway)}\nDNS: {(profile.Dns1.Length == 0 ? "자동" : profile.Dns1 + " " + profile.Dns2)}";
             string operation = adding ? "IP 추가" : "네트워크 설정 적용";
             string notice = adding ? (adapter.Dhcp ? "DHCP와 고정 IP의 공존 옵션을 활성화합니다." : "") : "기존 고정 IP와 게이트웨이를 교체하며 연결이 잠시 끊길 수 있습니다.";
@@ -341,7 +350,7 @@ public partial class MainWindow : Window
         OperationCombo.SelectedIndex = p.AddIp ? 1 : 0;
         IpBox.Text = p.Address; MaskBox.Text = p.Mask; GatewayBox.Text = p.Gateway; Dns1Box.Text = p.Dns1; Dns2Box.Text = p.Dns2;
         DhcpRadio.IsChecked = !p.AddIp && p.Dhcp; StaticRadio.IsChecked = p.AddIp || !p.Dhcp;
-        ShowView("search"); StatusText.Text = $"● ‘{p.Name}’ 불러옴 · 아직 어댑터에 적용하지 않았습니다.";
+        ShowView("settings"); StatusText.Text = $"● ‘{p.Name}’ 불러옴 · 아직 어댑터에 적용하지 않았습니다.";
     }
 
     private void DeleteProfile_Click(object sender, RoutedEventArgs e)
@@ -392,15 +401,17 @@ public partial class MainWindow : Window
     }
 
     private void SearchNav_Click(object sender, RoutedEventArgs e) => ShowView("search");
+    private void SettingsNav_Click(object sender, RoutedEventArgs e) => ShowView("settings");
     private void ProfilesNav_Click(object sender, RoutedEventArgs e) => ShowView("profiles");
     private void LogsNav_Click(object sender, RoutedEventArgs e) => ShowView("logs");
     private void ShowView(string view)
     {
         SearchView.Visibility = view == "search" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsView.Visibility = view == "settings" ? Visibility.Visible : Visibility.Collapsed;
         ProfilesView.Visibility = view == "profiles" ? Visibility.Visible : Visibility.Collapsed;
         LogsView.Visibility = view == "logs" ? Visibility.Visible : Visibility.Collapsed;
         PageTitle.Text = view == "profiles" ? "설정 프로필" : view == "logs" ? "작업 기록" : "IP 검색 및 변경";
-        foreach (var (button, key) in new[] { (SearchNav, "search"), (ProfilesNav, "profiles"), (LogsNav, "logs") })
+        foreach (var (button, key) in new[] { (SearchNav, "search"), (SettingsNav, "settings"), (ProfilesNav, "profiles"), (LogsNav, "logs") })
         {
             button.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(key == view ? "#EDF3FF" : "#FFFFFF"));
             button.Foreground = (Brush)FindResource(key == view ? "Accent" : "Ink");
