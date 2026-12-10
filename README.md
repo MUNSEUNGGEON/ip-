@@ -1,8 +1,10 @@
 # IP Finder
 
-Windows용 IPv4 검색 및 내 PC IP 변경 프로그램입니다. C# / .NET 10 / WPF로 구현했으며, 900×620 크기의 컴팩트 화면을 적용했습니다.
+Windows용 IPv4 검색 및 내 PC IP 변경 프로그램입니다. C# / .NET 10 / WPF로 구현했으며, 900×620 크기의 차콜 진단 콘솔을 적용했습니다.
 
 ![IP Finder 검색 화면 — 예시 데이터](docs/app-preview.png)
+
+[디자인 개선 과정과 스토리 영상](design-mockups/unslop-2026-12-10/README.md)도 확인할 수 있습니다.
 
 검색·IP 설정·프로필·기록을 상단 탭으로 전환합니다. IP 추가·변경·삭제는 **IP 설정** 탭에서 진행합니다.
 
@@ -10,7 +12,7 @@ Windows용 IPv4 검색 및 내 PC IP 변경 프로그램입니다. C# / .NET 10 
 
 ## 실행
 
-- **[최신 Setup 다운로드](https://github.com/MUNSEUNGGEON/ip-/releases/latest)**에서 `IpFinder-Setup-버전-win-x64.exe`를 받아 실행하세요. [v1.5.0 Setup 바로 받기](https://github.com/MUNSEUNGGEON/ip-/releases/download/v1.5.0/IpFinder-Setup-1.5.0-win-x64.exe)
+- **[최신 Setup 다운로드](https://github.com/MUNSEUNGGEON/ip-/releases/latest)**에서 `IpFinder-Setup-버전-win-x64.exe`를 받아 실행하세요. [v1.6.0 Setup 바로 받기](https://github.com/MUNSEUNGGEON/ip-/releases/download/v1.6.0/IpFinder-Setup-1.6.0-win-x64.exe)
 - 설치는 현재 사용자 계정에 진행하며 시작 메뉴 바로가기를 만듭니다. 바탕화면 바로가기는 선택할 수 있습니다. Windows 설정 → 앱 → 설치된 앱에서 제거합니다. 제거해도 저장된 프로필은 유지합니다.
 - Windows 10/11 x64에서 사용합니다.
 - 자체 포함 게시본 `IpFinder.exe`는 .NET을 따로 설치하지 않고 실행할 수 있습니다. 소스 빌드와 프레임워크 종속 게시본에는 각각 .NET 10 SDK와 .NET 10 Desktop Runtime이 필요합니다.

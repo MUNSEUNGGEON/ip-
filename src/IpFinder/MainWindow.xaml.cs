@@ -154,7 +154,7 @@ public partial class MainWindow : Window
         SidebarAddress.Text = adapter.AddressSummary;
         AdapterDescription.Text = adapter.Description;
         ConnectionLabel.Text = adapter.IsUp ? "● 연결됨" : "○ 연결 안 됨";
-        ConnectionLabel.Foreground = (Brush)new BrushConverter().ConvertFromString(adapter.IsUp ? "#208257" : "#758198")!;
+        ConnectionLabel.Foreground = (Brush)FindResource(adapter.IsUp ? "Positive" : "Muted");
         AddressLabel.Text = adapter.AddressSummary + (adapter.Dhcp ? "  ·  DHCP" : "  ·  고정 IP");
         var address = adapter.Addresses.FirstOrDefault(a => a.Preferred) ?? adapter.Addresses.FirstOrDefault();
         IpBox.Text = address?.Address ?? "";
@@ -413,8 +413,8 @@ public partial class MainWindow : Window
         PageTitle.Text = view == "profiles" ? "설정 프로필" : view == "logs" ? "작업 기록" : "IP 검색 및 변경";
         foreach (var (button, key) in new[] { (SearchNav, "search"), (SettingsNav, "settings"), (ProfilesNav, "profiles"), (LogsNav, "logs") })
         {
-            button.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(key == view ? "#EDF3FF" : "#FFFFFF"));
-            button.Foreground = (Brush)FindResource(key == view ? "Accent" : "Ink");
+            button.Background = (Brush)FindResource(key == view ? "TabActive" : "Canvas");
+            button.Foreground = (Brush)FindResource(key == view ? "Accent" : "Muted");
         }
     }
 
